@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+MODEL_DIR="${HOME}/.local/share/whisper"
+MODEL="${MODEL_DIR}/ggml-base.en.bin"
+AUDIO="/tmp/skynet-dictate.wav"
+
+if [[ ! -f "${MODEL}" ]]; then
+  mkdir -p "${MODEL_DIR}"
+  command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skynet Dictate" "Downloading Whisper base.en model (~142 MB)..." || true
+  curl -fL "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin" -o "${MODEL}"
+fi
+
+command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skynet Dictate" "Listening (5 seconds)..." || true
+timeout 5 pw-record --rate 16000 --channels 1 --format s16 "${AUDIO}" 2>/dev/null || true
+TEXT="$(whisper-cli -m "${MODEL}" -f "${AUDIO}" --no-timestamps 2>/dev/null | tr '
+' ' ' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+rm -f "${AUDIO}"
+if [[ -n "${TEXT}" ]]; then
+  wtype "${TEXT}"
+fi

@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Web App Manager (Omarchy-inspired standalone desktop launchers for Zen Browser)
+APP_DIR="${HOME}/.local/share/applications"
+ICON_DIR="${HOME}/.local/share/icons/skynet-webapps"
+mkdir -p "${APP_DIR}" "${ICON_DIR}"
+
+slugify() {
+  echo "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g'
+}
+
+create_webapp() {
+  local name="$1"
+  local url="$2"
+  [[ "${url}" =~ ^https?:// ]] || url="https://${url}"
+  local slug
+  slug="$(slugify "${name}")"
+  [[ -n "${slug}" ]] || { echo "Invalid app name."; exit 1; }
+
+  local domain
+  domain="$(echo "${url}" | sed -E 's|^https?://([^/]+).*|\1|')"
+  local icon_path="${ICON_DIR}/${slug}.png"
+  local icon_val="zen-browser"
+
+  if command -v curl >/dev/null 2>&1; then
+    if curl -fsSL --max-time 6 "https://www.google.com/s2/favicons?sz=128&domain=${domain}" -o "${icon_path}" 2>/dev/null && [[ -s "${icon_path}" ]]; then
+      icon_val="${icon_path}"
+    else
+      rm -f "${icon_path}"
+    fi
+  fi
+
+  local desktop_file="${APP_DIR}/skynet-webapp-${slug}.desktop"
+  cat > "${desktop_file}" <<DESKEOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=${name}
+Comment=SkynetOS Web App (${domain})
+Exec=zen-browser --new-window "${url}"
+Icon=${icon_val}
+Terminal=false
+StartupNotify=true
+StartupWMClass=zen
+Categories=Network;WebBrowser;X-SkynetWebApp;
+DESKEOF
+  chmod 644 "${desktop_file}"
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${APP_DIR}" 2>/dev/null || true
+  echo "Created Web App '${name}' -> ${desktop_file}"
+}
+
+list_webapps() {
+  local found=0
+  for f in "${APP_DIR}"/skynet-webapp-*.desktop; do
+    [[ -f "$f" ]] || continue
+    found=1
+    local slug name url
+    slug="$(basename "$f" .desktop | sed 's/^skynet-webapp-//')"
+    name="$(grep '^Name=' "$f" | head -n1 | cut -d= -f2-)"
+    url="$(grep '^Exec=' "$f" | head -n1 | sed -E 's/.*"(https?:[^"]+)".*/\1/')"
+    printf "  %-20s %-24s %s
+" "${slug}" "${name}" "${url}"
+  done
+  [[ "${found}" -eq 1 ]] || echo "No SkynetOS Web Apps installed yet."
+}
+
+remove_webapp() {
+  local slug="$1"
+  local desktop_file="${APP_DIR}/skynet-webapp-${slug}.desktop"
+  local icon_path="${ICON_DIR}/${slug}.png"
+  if [[ -f "${desktop_file}" ]]; then
+    rm -f "${desktop_file}" "${icon_path}"
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${APP_DIR}" 2>/dev/null || true
+    echo "Removed Web App '${slug}'."
+  else
+    echo "Web App '${slug}' not found."
+    exit 1
+  fi
+}
+
+case "${1:-menu}" in
+  create)
+    [[ $# -ge 3 ]] || { echo "Usage: skynet-webapp create <Name> <URL>"; exit 1; }
+    create_webapp "$2" "$3"
+    ;;
+  list)
+    list_webapps
+    ;;
+  remove)
+    [[ $# -ge 2 ]] || { echo "Usage: skynet-webapp remove <slug>"; exit 1; }
+    remove_webapp "$2"
+    ;;
+  menu)
+    if command -v gum >/dev/null 2>&1; then
+      action="$(gum choose --header "SkynetOS Web App Manager" "Create Web App" "List Web Apps" "Remove Web App" "Exit")"
+      case "${action}" in
+        "Create Web App")
+          name="$(gum input --placeholder "App Name (e.g. YouTube, Discord, Unraid)")"
+          url="$(gum input --placeholder "URL (e.g. https://youtube.com)")"
+          [[ -n "${name}" && -n "${url}" ]] && create_webapp "${name}" "${url}"
+          read -rp "Press Enter..." _
+          ;;
+        "List Web Apps")
+          list_webapps
+          echo
+          read -rp "Press Enter..." _
+          ;;
+        "Remove Web App")
+          list_webapps
+          echo
+          slug="$(gum input --placeholder "Enter slug to remove")"
+          [[ -n "${slug}" ]] && remove_webapp "${slug}"
+          read -rp "Press Enter..." _
+          ;;
+      esac
+    else
+      echo "Usage: skynet-webapp [create <Name> <URL> | list | remove <slug>]"
+    fi
+    ;;
+  *)
+    echo "Usage: skynet-webapp [create <Name> <URL> | list | remove <slug>]"
+    exit 1
+    ;;
+esac

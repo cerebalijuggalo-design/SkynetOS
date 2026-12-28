@@ -1,0 +1,16 @@
+/* SkynetOS skynet-matrix unified GTK3/GTK4 overrides */
+@define-color window_bg_color #010101;
+@define-color view_bg_color #090A0A;
+@define-color headerbar_bg_color #090A0A;
+@define-color headerbar_border_color #1C1E20;
+@define-color popover_bg_color #0E1011;
+@define-color dialog_bg_color #090A0A;
+@define-color card_bg_color #111212;
+@define-color sidebar_bg_color #070808;
+@define-color accent_bg_color #B93937;
+@define-color accent_color #D64541;
+@define-color accent_fg_color #FFFFFF;
+@define-color window_fg_color #E4E6E8;
+@define-color view_fg_color #E4E6E8;
+@define-color headerbar_fg_color #E4E6E8;
+@define-color card_fg_color #E4E6E8;

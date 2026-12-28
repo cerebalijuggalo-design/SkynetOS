@@ -1,0 +1,19 @@
+[Unit]
+Description=SkynetOS Local Kokoro-82M FastAPI TTS Server (CPU-first)
+After=network-online.target
+
+[Service]
+Type=simple
+Slice=ai.slice
+Nice=15
+IOSchedulingClass=idle
+WorkingDirectory=/opt/skynetos-ai/kokoro-fastapi
+Environment="USE_GPU=false"
+Environment="HOST=127.0.0.1"
+Environment="PORT=8880"
+ExecStart=/opt/skynetos-ai/venv/bin/uvicorn api.src.main:app --host 127.0.0.1 --port 8880
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

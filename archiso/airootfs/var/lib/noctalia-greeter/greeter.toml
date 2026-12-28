@@ -1,0 +1,7 @@
+# SkynetOS Noctalia Greeter Configuration (verified upstream schema)
+[appearance.wallpaper]
+path = "/usr/share/backgrounds/skynetos/default.jpg"
+fill_mode = "crop"
+
+[keyboard]
+numlock = true

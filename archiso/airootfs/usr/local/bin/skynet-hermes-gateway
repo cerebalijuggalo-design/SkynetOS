@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — Hermes Phone Messaging Gateway Wizard"
+echo "================================================================"
+PLATFORM="$(gum choose --header "Select messaging platform to link" Telegram Discord Signal WhatsApp Cancel)"
+[[ "${PLATFORM}" == "Cancel" || -z "${PLATFORM}" ]] && exit 0
+
+if ! command -v hermes >/dev/null 2>&1; then
+  echo "Hermes is not installed yet. Run 'sudo skynet-bootstrap-ai' first."
+  read -rp "Press Enter..." _
+  exit 0
+fi
+
+echo "Launching Hermes gateway setup for ${PLATFORM}..."
+hermes gateway setup --platform "${PLATFORM,,}" || hermes gateway --help
+read -rp "Press Enter to close..." _

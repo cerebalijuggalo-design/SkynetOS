@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+QUERY="${1:-}"
+[[ -n "${QUERY}" ]] || { echo "Usage: skynet-docs-lookup <topic>"; exit 1; }
+
+echo "=== 1. skye-vault matches ==="
+/usr/local/bin/skye-vault search "${QUERY}" 2>/dev/null | head -n 25 || true
+echo ""
+echo "=== 2. /etc/os-manifest.toml matches ==="
+grep -i -C 2 "${QUERY}" /etc/os-manifest.toml 2>/dev/null | head -n 25 || true
+echo ""
+echo "=== 3. Local man page summary ==="
+man -f "${QUERY}" 2>/dev/null | head -n 10 || true
+if [[ "${QUERY,,}" == *umbriel* ]] && command -v umbriel >/dev/null 2>&1; then
+  echo ""
+  echo "=== 4. Umbriel schema ==="
+  umbriel config schema 2>/dev/null | head -n 30 || true
+fi

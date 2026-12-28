@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Smart Sleep Inhibitor — blocks idle suspend during pacman updates, active Ollama generation, or NAS transfers
+while true; do
+  BUSY=0
+  if pgrep -x pacman >/dev/null 2>&1; then
+    BUSY=1
+    WHY="Pacman system update in progress"
+  elif curl -fsS --max-time 1 http://127.0.0.1:11434/api/ps 2>/dev/null | grep -q '"name"'; then
+    BUSY=1
+    WHY="Local Ollama AI model active"
+  elif mountpoint -q /mnt/Share 2>/dev/null && pgrep -f '/mnt/Share' >/dev/null 2>&1; then
+    BUSY=1
+    WHY="Unraid NAS transfer active"
+  fi
+
+  if [[ "${BUSY}" -eq 1 ]]; then
+    systemd-inhibit --what=idle:sleep --who="SkynetOS Guard" --why="${WHY}" --mode=block sleep 30 >/dev/null 2>&1 || sleep 30
+  else
+    sleep 20
+  fi
+done

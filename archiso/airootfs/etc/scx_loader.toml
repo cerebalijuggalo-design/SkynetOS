@@ -1,0 +1,3 @@
+# SkynetOS sched_ext Gaming & Low-Latency Default (scx_lavd)
+default_sched = "scx_lavd"
+default_mode = "Gaming"

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+exec kitty --class skynet-floating --title "Clipboard History" -e bash -lc '
+  sel="$(cliphist list | fzf --prompt="Clipboard > " --height=100% --reverse --border)"
+  [[ -n "${sel}" ]] && printf "%s" "${sel}" | cliphist decode | wl-copy
+'

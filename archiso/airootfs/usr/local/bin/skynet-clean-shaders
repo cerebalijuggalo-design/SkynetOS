@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+STEAM_APPS="${HOME}/.local/share/Steam/steamapps"
+[[ -d "${STEAM_APPS}" ]] || { echo "No Steam library found at ${STEAM_APPS}."; exit 0; }
+REMOVED=0
+for dir in "${STEAM_APPS}/shadercache"/* "${STEAM_APPS}/compatdata"/*; do
+  [[ -d "${dir}" ]] || continue
+  appid="$(basename "${dir}")"
+  [[ "${appid}" =~ ^[0-9]+$ ]] || continue
+  if [[ ! -f "${STEAM_APPS}/appmanifest_${appid}.acf" ]]; then
+    echo "Removing orphaned Steam cache: ${dir}"
+    rm -rf "${dir}"
+    REMOVED=$((REMOVED + 1))
+  fi
+done
+echo "Cleaned ${REMOVED} orphaned Steam shader/compatdata directories."

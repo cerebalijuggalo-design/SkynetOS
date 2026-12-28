@@ -1,0 +1,52 @@
+# SkynetOS Noctalia v5 Shell Configuration (Floating Glass Bar + SkynetMatrix Palette)
+[theme]
+mode = "dark"
+shell_mode = "follow"
+pure_black_dark = true
+sync_color_scheme = true
+source = "custom"
+custom_palette = "SkynetMatrix"
+
+[wallpaper.default]
+path = "/usr/share/backgrounds/skynetos/default.jpg"
+
+[bar]
+order = ["default"]
+
+[bar.default]
+position = "top"
+enabled = true
+auto_hide = false
+margin_edge = 6
+margin_ends = 10
+capsule_radius = 12
+contact_shadow = true
+panel_overlap = 0
+widget_spacing = 6
+start = ["launcher", "workspaces", "taskbar"]
+center = ["clock"]
+end = ["tray", "volume", "notifications", "session"]
+
+[bar.default.dead_zone.actions]
+left = "panel-toggle launcher"
+middle = "exec kitty"
+scroll_up = "volume-up"
+scroll_down = "volume-down"
+
+[widget.notifications]
+hide_when_no_unread = false
+
+[widget.volume]
+device = "output"
+show_glyph = true
+show_label = true
+mute_color = "error"
+
+[dock]
+enabled = false
+
+[hot_corners]
+enabled = false
+
+[shell]
+polkit_agent = true

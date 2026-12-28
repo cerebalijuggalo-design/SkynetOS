@@ -1,0 +1,11 @@
+# SkynetOS ISO build & output artifacts
+work/
+out/
+*.iso
+*.iso.part-*
+*.iso.sha256
+SHA256SUMS.txt
+
+# Local AUR build & repo caches
+aur-build/
+local-repo/

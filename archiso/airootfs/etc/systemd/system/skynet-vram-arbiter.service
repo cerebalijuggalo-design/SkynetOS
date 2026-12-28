@@ -1,0 +1,12 @@
+[Unit]
+Description=SkynetOS VRAM Arbiter (evicts Ollama during gaming or OCCT)
+After=ollama.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/skynet-vram-arbiter
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

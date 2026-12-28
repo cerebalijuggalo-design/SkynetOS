@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SEL="$(wl-paste --primary 2>/dev/null || wl-paste 2>/dev/null || true)"
+[[ -n "${SEL}" ]] || { notify-send -u low "SkynetOS AI" "No text selected or in clipboard."; exit 0; }
+
+MODEL="$(ollama list 2>/dev/null | awk 'NR==2{print $1}')"
+[[ -n "${MODEL}" ]] || { notify-send -u normal "SkynetOS AI" "No Ollama model installed. Run sudo skynet-bootstrap-ai."; exit 1; }
+
+TMP_FILE="$(mktemp)"
+printf '%s\n' "${SEL}" > "${TMP_FILE}"
+exec kitty --class skynet-floating --title "Skye Net — Selection Analysis" -e bash -lc "
+  echo '=== Analyzing Selection with ${MODEL} ==='
+  echo ''
+  ollama run '${MODEL}' 'Explain this clearly, identify any errors if present, and suggest a concrete fix:' < '${TMP_FILE}'
+  rm -f '${TMP_FILE}'
+  echo ''
+  read -rp 'Press Enter to close...' _
+"

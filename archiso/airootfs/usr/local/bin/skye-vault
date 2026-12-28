@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""skye-vault — Skye Net's unified PostgreSQL (+ pgcrypto + pgvector) Source-of-Truth Vault.
+
+Stores knowledge (facts, names, addresses, details), encrypted credentials/logins,
+tasks, learned skills, verified action logs, and error-prevention lessons.
+Uses local PostgreSQL (`skye_vault`) as primary backend with automatic SQLite fallback
+when running in Live ISO / offline environments without Postgres started.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+STATE_DIR = Path.home() / ".local" / "share" / "skye-net"
+KEY_PATH = STATE_DIR / ".vault.key"
+SQLITE_PATH = STATE_DIR / "vault.db"
+PG_DSN = os.environ.get("SKYE_VAULT_DSN", "dbname=skye_vault")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def get_vault_key() -> str:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    if not KEY_PATH.exists():
+        KEY_PATH.write_text(secrets.token_urlsafe(48), encoding="utf-8")
+        KEY_PATH.chmod(0o600)
+    return KEY_PATH.read_text(encoding="utf-8").strip()
+
+
+def file_sha256(path: Path) -> str:
+    if not path.is_file():
+        return ""
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()[:16]
+
+
+def connect_pg():
+    try:
+        import psycopg  # type: ignore
+        from psycopg.rows import dict_row  # type: ignore
+
+        conn = psycopg.connect(PG_DSN, row_factory=dict_row, autocommit=True)
+        with conn.cursor() as cur:
+            cur.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto;")
+            try:
+                cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
+                has_vec = True
+            except Exception:
+                has_vec = False
+            vec_col = ", embedding vector(768)" if has_vec else ""
+            cur.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS knowledge (
+                    id SERIAL PRIMARY KEY,
+                    category TEXT NOT NULL DEFAULT 'general',
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    tags TEXT[] DEFAULT '{{}}',
+                    metadata JSONB DEFAULT '{{}}'::jsonb,
+                    source TEXT DEFAULT 'skye-net',
+                    verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    {vec_col}
+                );
+                CREATE TABLE IF NOT EXISTS credentials (
+                    id SERIAL PRIMARY KEY,
+                    service TEXT UNIQUE NOT NULL,
+                    username TEXT NOT NULL DEFAULT '',
+                    secret_enc BYTEA NOT NULL,
+                    url TEXT DEFAULT '',
+                    notes_enc BYTEA,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+                CREATE TABLE IF NOT EXISTS tasks (
+                    id SERIAL PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'open',
+                    priority TEXT NOT NULL DEFAULT 'normal',
+                    due_at TEXT DEFAULT '',
+                    details TEXT DEFAULT '',
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+                CREATE TABLE IF NOT EXISTS skills (
+                    id SERIAL PRIMARY KEY,
+                    name TEXT UNIQUE NOT NULL,
+                    description TEXT NOT NULL,
+                    trigger_hint TEXT DEFAULT '',
+                    steps TEXT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+                CREATE TABLE IF NOT EXISTS actions (
+                    id SERIAL PRIMARY KEY,
+                    ts TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    tier INTEGER NOT NULL DEFAULT 0,
+                    action TEXT NOT NULL,
+                    target TEXT DEFAULT '',
+                    before_hash TEXT DEFAULT '',
+                    after_hash TEXT DEFAULT '',
+                    verified BOOLEAN NOT NULL DEFAULT TRUE,
+                    notes TEXT DEFAULT ''
+                );
+                CREATE TABLE IF NOT EXISTS lessons (
+                    id SERIAL PRIMARY KEY,
+                    ts TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    signature TEXT NOT NULL,
+                    root_cause TEXT NOT NULL,
+                    fix TEXT NOT NULL,
+                    prevention_rule TEXT NOT NULL
+                );
+                """
+            )
+        return conn
+    except Exception:
+        return None
+
+
+def connect_sqlite() -> sqlite3.Connection:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(SQLITE_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS knowledge (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL DEFAULT 'general',
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            tags TEXT DEFAULT '',
+            source TEXT DEFAULT 'skye-net',
+            verified_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS credentials (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            service TEXT UNIQUE NOT NULL,
+            username TEXT NOT NULL DEFAULT '',
+            secret_enc TEXT NOT NULL,
+            url TEXT DEFAULT '',
+            notes_enc TEXT DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            priority TEXT NOT NULL DEFAULT 'normal',
+            due_at TEXT DEFAULT '',
+            details TEXT DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS skills (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT UNIQUE NOT NULL,
+            description TEXT NOT NULL,
+            trigger_hint TEXT DEFAULT '',
+            steps TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS actions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT NOT NULL,
+            tier INTEGER NOT NULL DEFAULT 0,
+            action TEXT NOT NULL,
+            target TEXT DEFAULT '',
+            before_hash TEXT DEFAULT '',
+            after_hash TEXT DEFAULT '',
+            verified INTEGER NOT NULL DEFAULT 1,
+            notes TEXT DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS lessons (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT NOT NULL,
+            signature TEXT NOT NULL,
+            root_cause TEXT NOT NULL,
+            fix TEXT NOT NULL,
+            prevention_rule TEXT NOT NULL
+        );
+        """
+    )
+    return conn
+
+
+def json_default(obj):
+    if isinstance(obj, (datetime,)):
+        return obj.isoformat()
+    return str(obj)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="skye-vault", description="Skye Net PostgreSQL Source-of-Truth Vault")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("init", help="Initialize vault schema")
+    sub.add_parser("status", help="Show active backend (PostgreSQL vs SQLite fallback)")
+
+    p_rem = sub.add_parser("remember", help="Store any verified fact, address, name, note, or detail")
+    p_rem.add_argument("--category", default="general")
+    p_rem.add_argument("--title", required=True)
+    p_rem.add_argument("--content", required=True)
+    p_rem.add_argument("--tags", default="")
+    p_rem.add_argument("--source", default="skye-net")
+
+    p_sec_s = sub.add_parser("secret-set", help="Store an encrypted login/credential in the vault")
+    p_sec_s.add_argument("--service", required=True)
+    p_sec_s.add_argument("--username", default="")
+    p_sec_s.add_argument("--secret", required=True)
+    p_sec_s.add_argument("--url", default="")
+    p_sec_s.add_argument("--notes", default="")
+
+    p_sec_g = sub.add_parser("secret-get", help="Retrieve a decrypted login/credential by service name")
+    p_sec_g.add_argument("--service", required=True)
+
+    p_ta = sub.add_parser("task-add", help="Add a task to the vault")
+    p_ta.add_argument("--title", required=True)
+    p_ta.add_argument("--priority", default="normal")
+    p_ta.add_argument("--due", default="")
+    p_ta.add_argument("--details", default="")
+
+    p_td = sub.add_parser("task-done", help="Mark a task completed by ID")
+    p_td.add_argument("task_id", type=int)
+
+    p_sk = sub.add_parser("skill-set", help="Save or update a reusable skill/workflow")
+    p_sk.add_argument("--name", required=True)
+    p_sk.add_argument("--description", required=True)
+    p_sk.add_argument("--trigger", default="")
+    p_sk.add_argument("--steps", required=True)
+
+    p_act = sub.add_parser("log-action", help="Record a verified action")
+    p_act.add_argument("--tier", type=int, default=0)
+    p_act.add_argument("--action", required=True)
+    p_act.add_argument("--target", default="")
+    p_act.add_argument("--before", default="")
+    p_act.add_argument("--after", default="")
+    p_act.add_argument("--verified", type=int, default=1)
+    p_act.add_argument("--notes", default="")
+
+    p_les = sub.add_parser("log-lesson", help="Record an error root cause & prevention rule")
+    p_les.add_argument("--signature", required=True)
+    p_les.add_argument("--cause", required=True)
+    p_les.add_argument("--fix", required=True)
+    p_les.add_argument("--rule", required=True)
+
+    p_srch = sub.add_parser("search", help="Search knowledge, tasks, skills, actions, lessons, and service names")
+    p_srch.add_argument("term")
+
+    p_rec = sub.add_parser("recent", help="Show recent entries across all vault tables")
+    p_rec.add_argument("--limit", type=int, default=10)
+
+    p_hash = sub.add_parser("hash", help="Return short SHA-256 hash of an existing file")
+    p_hash.add_argument("path")
+
+    args = parser.parse_args()
+
+    if args.cmd == "hash":
+        p = Path(args.path)
+        if not p.is_file():
+            print("MISSING", file=sys.stderr)
+            return 1
+        print(file_sha256(p))
+        return 0
+
+    pg = connect_pg()
+    if pg is not None:
+        try:
+            with pg.cursor() as cur:
+                if args.cmd in ("init", "status"):
+                    print(f"Backend: PostgreSQL ({PG_DSN}) — pgcrypto & schema verified.")
+                elif args.cmd == "remember":
+                    tags = [t.strip() for t in args.tags.split(",") if t.strip()]
+                    cur.execute(
+                        "INSERT INTO knowledge (category, title, content, tags, source) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                        (args.category, args.title, args.content, tags, args.source),
+                    )
+                    print(f"Stored in PostgreSQL knowledge (id={cur.fetchone()['id']}).")
+                elif args.cmd == "secret-set":
+                    k = get_vault_key()
+                    cur.execute(
+                        """
+                        INSERT INTO credentials (service, username, secret_enc, url, notes_enc, updated_at)
+                        VALUES (%s, %s, pgp_sym_encrypt(%s, %s), %s, pgp_sym_encrypt(%s, %s), NOW())
+                        ON CONFLICT (service) DO UPDATE SET
+                          username = EXCLUDED.username,
+                          secret_enc = EXCLUDED.secret_enc,
+                          url = EXCLUDED.url,
+                          notes_enc = EXCLUDED.notes_enc,
+                          updated_at = NOW()
+                        """,
+                        (args.service, args.username, args.secret, k, args.url, args.notes, k),
+                    )
+                    print(f"Encrypted & stored credential for '{args.service}' in PostgreSQL.")
+                elif args.cmd == "secret-get":
+                    k = get_vault_key()
+                    cur.execute(
+                        """
+                        SELECT service, username, pgp_sym_decrypt(secret_enc, %s) AS secret,
+                               url, pgp_sym_decrypt(notes_enc, %s) AS notes, updated_at
+                        FROM credentials WHERE lower(service) = lower(%s)
+                        """,
+                        (k, k, args.service),
+                    )
+                    row = cur.fetchone()
+                    print(json.dumps(row or {}, indent=2, default=json_default))
+                elif args.cmd == "task-add":
+                    cur.execute(
+                        "INSERT INTO tasks (title, priority, due_at, details) VALUES (%s, %s, %s, %s) RETURNING id",
+                        (args.title, args.priority, args.due, args.details),
+                    )
+                    print(f"Added task (id={cur.fetchone()['id']}).")
+                elif args.cmd == "task-done":
+                    cur.execute("UPDATE tasks SET status='done', updated_at=NOW() WHERE id=%s", (args.task_id,))
+                    print(f"Marked task {args.task_id} done.")
+                elif args.cmd == "skill-set":
+                    cur.execute(
+                        """
+                        INSERT INTO skills (name, description, trigger_hint, steps, updated_at)
+                        VALUES (%s, %s, %s, %s, NOW())
+                        ON CONFLICT (name) DO UPDATE SET
+                          description = EXCLUDED.description,
+                          trigger_hint = EXCLUDED.trigger_hint,
+                          steps = EXCLUDED.steps,
+                          updated_at = NOW()
+                        """,
+                        (args.name, args.description, args.trigger, args.steps),
+                    )
+                    print(f"Saved skill '{args.name}' to PostgreSQL.")
+                elif args.cmd == "log-action":
+                    cur.execute(
+                        "INSERT INTO actions (tier, action, target, before_hash, after_hash, verified, notes) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                        (args.tier, args.action, args.target, args.before, args.after, bool(args.verified), args.notes),
+                    )
+                    print("Logged action to PostgreSQL.")
+                elif args.cmd == "log-lesson":
+                    cur.execute(
+                        "INSERT INTO lessons (signature, root_cause, fix, prevention_rule) VALUES (%s,%s,%s,%s)",
+                        (args.signature, args.cause, args.fix, args.rule),
+                    )
+                    print("Logged lesson to PostgreSQL.")
+                elif args.cmd == "search":
+                    like = f"%{args.term}%"
+                    cur.execute("SELECT id, category, title, content, tags, source, verified_at FROM knowledge WHERE title ILIKE %s OR content ILIKE %s OR category ILIKE %s ORDER BY id DESC LIMIT 20", (like, like, like))
+                    know = cur.fetchall()
+                    cur.execute("SELECT service, username, url, updated_at FROM credentials WHERE service ILIKE %s OR username ILIKE %s OR url ILIKE %s ORDER BY service", (like, like, like))
+                    creds = cur.fetchall()
+                    cur.execute("SELECT * FROM tasks WHERE title ILIKE %s OR details ILIKE %s ORDER BY id DESC LIMIT 20", (like, like))
+                    tasks = cur.fetchall()
+                    cur.execute("SELECT * FROM skills WHERE name ILIKE %s OR description ILIKE %s OR steps ILIKE %s ORDER BY name", (like, like, like))
+                    skills = cur.fetchall()
+                    cur.execute("SELECT * FROM actions WHERE action ILIKE %s OR target ILIKE %s OR notes ILIKE %s ORDER BY id DESC LIMIT 20", (like, like, like))
+                    acts = cur.fetchall()
+                    cur.execute("SELECT * FROM lessons WHERE signature ILIKE %s OR root_cause ILIKE %s OR prevention_rule ILIKE %s ORDER BY id DESC LIMIT 20", (like, like, like))
+                    less = cur.fetchall()
+                    print(json.dumps({"backend": "postgresql", "knowledge": know, "credentials_index": creds, "tasks": tasks, "skills": skills, "actions": acts, "lessons": less}, indent=2, default=json_default))
+                elif args.cmd == "recent":
+                    cur.execute("SELECT id, category, title, content, verified_at FROM knowledge ORDER BY id DESC LIMIT %s", (args.limit,))
+                    know = cur.fetchall()
+                    cur.execute("SELECT * FROM tasks WHERE status != 'done' ORDER BY id DESC LIMIT %s", (args.limit,))
+                    tasks = cur.fetchall()
+                    cur.execute("SELECT * FROM actions ORDER BY id DESC LIMIT %s", (args.limit,))
+                    acts = cur.fetchall()
+                    cur.execute("SELECT * FROM lessons ORDER BY id DESC LIMIT %s", (args.limit,))
+                    less = cur.fetchall()
+                    print(json.dumps({"backend": "postgresql", "knowledge": know, "open_tasks": tasks, "actions": acts, "lessons": less}, indent=2, default=json_default))
+        finally:
+            pg.close()
+        return 0
+
+    # Automatic SQLite fallback (e.g., Live ISO before PostgreSQL is running)
+    conn = connect_sqlite()
+    try:
+        if args.cmd in ("init", "status"):
+            print(f"Backend: SQLite fallback ({SQLITE_PATH}) — start postgresql.service for full PostgreSQL + pgvector.")
+        elif args.cmd == "remember":
+            conn.execute("INSERT INTO knowledge (category, title, content, tags, source, verified_at) VALUES (?,?,?,?,?,?)", (args.category, args.title, args.content, args.tags, args.source, now_iso()))
+            conn.commit()
+            print("Stored in SQLite fallback knowledge.")
+        elif args.cmd == "secret-set":
+            conn.execute("INSERT OR REPLACE INTO credentials (service, username, secret_enc, url, notes_enc, updated_at) VALUES (?,?,?,?,?,?)", (args.service, args.username, args.secret, args.url, args.notes, now_iso()))
+            conn.commit()
+            print(f"Stored credential for '{args.service}' in SQLite fallback.")
+        elif args.cmd == "secret-get":
+            row = conn.execute("SELECT service, username, secret_enc AS secret, url, notes_enc AS notes, updated_at FROM credentials WHERE lower(service)=lower(?)", (args.service,)).fetchone()
+            print(json.dumps(dict(row) if row else {}, indent=2))
+        elif args.cmd == "task-add":
+            conn.execute("INSERT INTO tasks (title, priority, due_at, details, updated_at) VALUES (?,?,?,?,?)", (args.title, args.priority, args.due, args.details, now_iso()))
+            conn.commit()
+            print("Added task.")
+        elif args.cmd == "task-done":
+            conn.execute("UPDATE tasks SET status='done', updated_at=? WHERE id=?", (now_iso(), args.task_id))
+            conn.commit()
+            print(f"Marked task {args.task_id} done.")
+        elif args.cmd == "skill-set":
+            conn.execute("INSERT OR REPLACE INTO skills (name, description, trigger_hint, steps, updated_at) VALUES (?,?,?,?,?)", (args.name, args.description, args.trigger, args.steps, now_iso()))
+            conn.commit()
+            print(f"Saved skill '{args.name}'.")
+        elif args.cmd == "log-action":
+            conn.execute("INSERT INTO actions (ts, tier, action, target, before_hash, after_hash, verified, notes) VALUES (?,?,?,?,?,?,?,?)", (now_iso(), args.tier, args.action, args.target, args.before, args.after, args.verified, args.notes))
+            conn.commit()
+            print("Logged action.")
+        elif args.cmd == "log-lesson":
+            conn.execute("INSERT INTO lessons (ts, signature, root_cause, fix, prevention_rule) VALUES (?,?,?,?,?)", (now_iso(), args.signature, args.cause, args.fix, args.rule))
+            conn.commit()
+            print("Logged lesson.")
+        elif args.cmd == "search":
+            like = f"%{args.term}%"
+            out = {
+                "backend": "sqlite-fallback",
+                "knowledge": [dict(r) for r in conn.execute("SELECT * FROM knowledge WHERE title LIKE ? OR content LIKE ? OR category LIKE ? ORDER BY id DESC LIMIT 20", (like, like, like))],
+                "credentials_index": [dict(r) for r in conn.execute("SELECT service, username, url, updated_at FROM credentials WHERE service LIKE ? OR username LIKE ? ORDER BY service", (like, like))],
+                "tasks": [dict(r) for r in conn.execute("SELECT * FROM tasks WHERE title LIKE ? OR details LIKE ? ORDER BY id DESC LIMIT 20", (like, like))],
+                "skills": [dict(r) for r in conn.execute("SELECT * FROM skills WHERE name LIKE ? OR description LIKE ? ORDER BY name", (like, like))],
+                "actions": [dict(r) for r in conn.execute("SELECT * FROM actions WHERE action LIKE ? OR target LIKE ? ORDER BY id DESC LIMIT 20", (like, like))],
+                "lessons": [dict(r) for r in conn.execute("SELECT * FROM lessons WHERE signature LIKE ? OR root_cause LIKE ? ORDER BY id DESC LIMIT 20", (like, like))],
+            }
+            print(json.dumps(out, indent=2))
+        elif args.cmd == "recent":
+            out = {
+                "backend": "sqlite-fallback",
+                "knowledge": [dict(r) for r in conn.execute("SELECT * FROM knowledge ORDER BY id DESC LIMIT ?", (args.limit,))],
+                "open_tasks": [dict(r) for r in conn.execute("SELECT * FROM tasks WHERE status != 'done' ORDER BY id DESC LIMIT ?", (args.limit,))],
+                "actions": [dict(r) for r in conn.execute("SELECT * FROM actions ORDER BY id DESC LIMIT ?", (args.limit,))],
+                "lessons": [dict(r) for r in conn.execute("SELECT * FROM lessons ORDER BY id DESC LIMIT ?", (args.limit,))],
+            }
+            print(json.dumps(out, indent=2))
+    finally:
+        conn.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

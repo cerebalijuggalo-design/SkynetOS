@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CPU_MAX_C=96
+GPU_HOTSPOT_MAX_C=105
+COOLDOWN_FILE="/run/skynet-thermal-last-alert"
+COOLDOWN_SEC=300
+
+now="$(date +%s)"
+if [[ -f "${COOLDOWN_FILE}" ]]; then
+  last="$(cat "${COOLDOWN_FILE}" 2>/dev/null || echo 0)"
+  if [[ "${last}" =~ ^[0-9]+$ ]] && (( now - last < COOLDOWN_SEC )); then
+    exit 0
+  fi
+fi
+
+for tfile in /sys/class/hwmon/hwmon*/temp*_input /sys/class/thermal/thermal_zone*/temp; do
+  [[ -r "${tfile}" ]] || continue
+  val="$(cat "${tfile}" 2>/dev/null || echo 0)"
+  [[ "${val}" =~ ^[0-9]+$ ]] || continue
+  c=$(( val / 1000 ))
+
+  label_file="${tfile%_input}_label"
+  label=""
+  [[ -r "${label_file}" ]] && label="$(tr '[:upper:]' '[:lower:]' < "${label_file}" 2>/dev/null || true)"
+
+  limit="${CPU_MAX_C}"
+  if [[ "${label}" == *junction* || "${label}" == *hotspot* || "${label}" == *mem* ]]; then
+    limit="${GPU_HOTSPOT_MAX_C}"
+  fi
+
+  if (( c >= limit )); then
+    echo "${now}" > "${COOLDOWN_FILE}"
+    logger -t skynet-thermal-guard "Thermal threshold exceeded: ${c}C (${label:-sensor} @ ${tfile})"
+    for uid_dir in /run/user/*; do
+      uid="$(basename "${uid_dir}")"
+      [[ "${uid}" =~ ^[0-9]+$ ]] && (( uid >= 1000 )) || continue
+      user="$(id -nu "${uid}" 2>/dev/null || true)"
+      [[ -n "${user}" ]] || continue
+      wdisp=""
+      for sock in wayland-1 wayland-0; do
+        [[ -e "${uid_dir}/${sock}" ]] && wdisp="${sock}" && break
+      done
+      runuser -u "${user}" -- env         XDG_RUNTIME_DIR="${uid_dir}"         DBUS_SESSION_BUS_ADDRESS="unix:path=${uid_dir}/bus"         WAYLAND_DISPLAY="${wdisp}"         noctalia msg notification-show "Thermal Alert" "Sensor (${label:-temp}) reached ${c}°C!" 2>/dev/null || true
+    done
+    exit 0
+  fi
+done

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ -d /run/archiso ]] && exit 0
+LAST_FILE="${HOME}/.local/state/skynetos/last-crash-ts"
+mkdir -p "$(dirname "${LAST_FILE}")"
+LATEST="$(coredumpctl list --no-legend -n 1 2>/dev/null | awk '{print $1, $2, $10}' || true)"
+[[ -n "${LATEST}" ]] || exit 0
+PREV="$(cat "${LAST_FILE}" 2>/dev/null || true)"
+if [[ "${LATEST}" != "${PREV}" ]]; then
+  echo "${LATEST}" > "${LAST_FILE}"
+  /usr/local/bin/skynet-diagnose-crash >/dev/null 2>&1 || true
+  command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skynet Crash Diagnostics" "Captured crash (${LATEST}). Open ~/.local/state/skynetos/last-crash.md with your AI agent." || true
+fi

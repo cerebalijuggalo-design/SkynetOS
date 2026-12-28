@@ -1,0 +1,8 @@
+[terminal]
+vt = 1
+
+# Live ISO session: minimal Wayland kiosk (Cage) showing only a fullscreen dark-mode Kitty terminal installer.
+# Post-install switches this to noctalia-greeter-session (full Umbriel + Noctalia desktop) on the installed OS.
+[default_session]
+command = "cage -s -- kitty --start-as=fullscreen --title='SkynetOS Installer' -o confirm_os_window_close=0 -o window_padding_width=24 -e /usr/local/bin/skynetos-install-session"
+user = "liveuser"

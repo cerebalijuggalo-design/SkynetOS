@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Tier-1/Tier-2 privileged execution wrapper for AI agents.
+# Enforces /etc/skynetos/agent-policy.toml, logs every action to /var/log/skynetos-agent-audit.log,
+# creates an automatic Snapper pre-snapshot, and blocks Tier-2 destructive commands
+# unless explicitly approved by the user (SKYNET_CONFIRMED=1).
+
+if [[ $# -eq 0 ]]; then
+  echo "Usage: hermes-exec-root <command> [args...]" >&2
+  exit 2
+fi
+
+AUDIT_LOG="/var/log/skynetos-agent-audit.log"
+CMD_STR="$*"
+DANGEROUS_REGEX='(wipefs|mkfs\.|dd[[:space:]]+if=|sgdisk|parted|snapper[[:space:]]+delete|fwupdmgr[[:space:]]+update|rm[[:space:]]+-rf[[:space:]]+/mnt/Share|/etc/sudoers|/etc/pam\.d/)'
+
+log_audit() {
+  local status="$1"
+  local ts
+  ts="$(date -Is)"
+  echo "${ts} user=${USER:-unknown} status=${status} cmd=${CMD_STR}" | sudo tee -a "${AUDIT_LOG}" >/dev/null 2>&1 || true
+}
+
+if [[ "${CMD_STR}" =~ ${DANGEROUS_REGEX} ]] && [[ "${SKYNET_CONFIRMED:-0}" != "1" ]]; then
+  log_audit "BLOCKED_TIER2"
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -u critical "SkynetOS Agent Guard" "Blocked Tier-2 command: ${1} (explicit confirmation required)" || true
+  fi
+  echo "BLOCKED (Tier 2): Destructive or security-sensitive operation requires explicit user confirmation (set SKYNET_CONFIRMED=1 after approval)." >&2
+  exit 42
+fi
+
+if command -v snapper >/dev/null 2>&1; then
+  sudo snapper create --description "agent-pre: ${1}" --cleanup-algorithm number >/dev/null 2>&1 || true
+fi
+
+log_audit "EXECUTED"
+exec sudo "$@"

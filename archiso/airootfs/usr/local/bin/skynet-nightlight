@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Wayland Night-Light Controller (wlsunset)
+# Usage:
+#   skynet-nightlight                Toggle warm 4200K night-light on/off
+#   skynet-nightlight on [temp]      Enable warm night-light (default 4200K)
+#   skynet-nightlight off            Disable night-light (restore 6500K)
+#   skynet-nightlight auto [lat lon] Solar auto-schedule mode
+#   skynet-nightlight status         Print current status
+
+notify() {
+  command -v notify-send >/dev/null 2>&1 && notify-send -a "SkynetOS Display" -t 2500 "Night-Light" "$1" || true
+}
+
+cmd="${1:-toggle}"
+case "${cmd}" in
+  toggle)
+    if pgrep -x wlsunset >/dev/null 2>&1; then
+      pkill -x wlsunset || true
+      notify "Disabled (6500K daylight restored)"
+    else
+      nohup wlsunset -t 4200 -T 4201 >/dev/null 2>&1 &
+      disown || true
+      notify "Enabled (4200K warm filter)"
+    fi
+    ;;
+  on)
+    temp="${2:-4200}"
+    high=$((temp + 1))
+    pkill -x wlsunset 2>/dev/null || true
+    nohup wlsunset -t "${temp}" -T "${high}" >/dev/null 2>&1 &
+    disown || true
+    notify "Enabled (${temp}K warm filter)"
+    ;;
+  off)
+    pkill -x wlsunset 2>/dev/null || true
+    notify "Disabled (6500K daylight restored)"
+    ;;
+  auto)
+    lat="${2:-41.1}"
+    lon="${3:--87.9}"
+    pkill -x wlsunset 2>/dev/null || true
+    nohup wlsunset -l "${lat}" -L "${lon}" -t 4000 -T 6500 >/dev/null 2>&1 &
+    disown || true
+    notify "Auto solar schedule active (${lat}, ${lon})"
+    ;;
+  status)
+    if pgrep -x wlsunset >/dev/null 2>&1; then
+      echo "active"
+    else
+      echo "inactive"
+    fi
+    ;;
+  *)
+    echo "Usage: skynet-nightlight [toggle|on [temp]|off|auto [lat lon]|status]"
+    exit 1
+    ;;
+esac

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — Easy Anti-Cheat (Linux v2) & Secure Boot Setup"
+echo "================================================================"
+echo ""
+
+if [[ -d /run/archiso ]]; then
+  echo "Notice: You are currently in the Live ISO environment."
+  echo "Install SkynetOS first, then run 'skynet-eac-setup' from your installed system."
+  read -rp "Press Enter to close..." _
+  exit 0
+fi
+
+echo "==> Current Secure Boot & sbctl status:"
+sudo sbctl status || true
+echo ""
+
+if command -v eac-status >/dev/null 2>&1; then
+  echo "==> Current EAC Linux v2 readiness:"
+  sudo eac-status || true
+  echo ""
+fi
+
+echo "Prerequisites in UEFI/BIOS before enrolling keys:"
+echo "  1. Enable TPM 2.0 (AMD fTPM / Intel PTT) and IOMMU (AMD-Vi / Intel VT-d)."
+echo "  2. Clear existing Secure Boot keys / put Secure Boot into Setup Mode."
+echo "  (Note for ASUS/Gigabyte boards: if standard enrollment flags a duplicate db,"
+echo "   use 'sudo sbctl enroll-keys --microsoft --custom' without --firmware-builtin.)"
+echo ""
+read -rp "Run CachyOS EAC + Secure Boot setup now? [Y/n] " ans
+if [[ "${ans,,}" == "n" || "${ans,,}" == "no" ]]; then
+  echo "Cancelled."
+  exit 0
+fi
+
+if ! command -v eac-setup >/dev/null 2>&1; then
+  echo "ERROR: 'eac-setup' not found. Ensure 'cachyos-settings' is installed." >&2
+  read -rp "Press Enter to close..." _
+  exit 1
+fi
+
+echo ""
+echo "==> Launching CachyOS eac-setup (enrolls keys, signs normal boot, installs signed systemd-boot for EAC)..."
+sudo eac-setup
+
+echo ""
+echo "==> Ensuring linux-cachyos-eac stays hidden from Limine..."
+sudo /usr/local/bin/skynet-hide-eac-limine || true
+
+if command -v limine-enroll-config >/dev/null 2>&1; then
+  echo "==> Enrolling Limine config hash for Secure Boot..."
+  sudo limine-enroll-config || true
+fi
+
+echo ""
+echo "==> Final Verification:"
+sudo sbctl status || true
+echo ""
+sudo sbctl verify || true
+echo ""
+if command -v eac-status >/dev/null 2>&1; then
+  sudo eac-status || true
+fi
+
+echo ""
+echo "==> Setup complete!"
+echo "    - Normal boots use graphical Limine (linux-cachyos-rc)."
+echo "    - To boot into the signed EAC kernel, use the 'Boot to EAC Kernel' button"
+echo "      in SkynetOS Hello, the Mod-key launcher menu, or run: eac-boot"
+echo ""
+read -rp "Press Enter to close..." _

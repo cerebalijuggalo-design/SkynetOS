@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Dynamic Multi-Monitor Wallpaper Auto-Matcher
+# Inspects connected monitor aspect ratios via wlr-randr and picks the exact SkynetOS variant
+STAMP="${HOME}/.config/skynetos-wallpaper-initialized"
+BG_DIR="/usr/share/backgrounds/skynetos"
+FORCE=0
+[[ "${1:-}" == "--force" ]] && FORCE=1
+
+[[ "${FORCE}" -eq 0 && -f "${STAMP}" ]] && exit 0
+[[ -d "${BG_DIR}" ]] || exit 0
+
+pick_variant() {
+  local w="$1"
+  local h="$2"
+  python3 - "$w" "$h" "${BG_DIR}" << 'PYEOF'
+import sys
+from pathlib import Path
+
+w, h = int(sys.argv[1]), int(sys.argv[2])
+bg = Path(sys.argv[3])
+ratio = w / max(h, 1)
+if ratio < 0.85:
+    name = "skynetos-portrait.jpg"
+elif ratio >= 3.0:
+    name = "skynetos-32x9.jpg"
+elif ratio >= 2.1:
+    name = "skynetos-21x9.jpg"
+elif ratio <= 1.65:
+    name = "skynetos-16x10.jpg"
+else:
+    name = "skynetos-16x9-4k.jpg"
+cand = bg / name
+print(str(cand if cand.exists() else bg / "default.jpg"))
+PYEOF
+}
+
+CHOSEN="${BG_DIR}/default.jpg"
+if command -v wlr-randr >/dev/null 2>&1; then
+  MODE="$(wlr-randr 2>/dev/null | grep '(current)' | head -n 1 | awk '{print $1}' || true)"
+  if [[ "${MODE}" =~ ^([0-9]+)x([0-9]+)$ ]]; then
+    CHOSEN="$(pick_variant "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")"
+  fi
+fi
+
+for _ in $(seq 1 20); do
+  if command -v noctalia >/dev/null 2>&1 && noctalia msg wallpaper-set "${CHOSEN}" >/dev/null 2>&1; then
+    mkdir -p "$(dirname "${STAMP}")"
+    touch "${STAMP}"
+    exit 0
+  fi
+  sleep 0.5
+done
+exit 0

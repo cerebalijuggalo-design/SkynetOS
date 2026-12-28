@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""SkynetOS Safe Self-Patcher — atomic backup, syntax verification, and auto-rollback for Skye Net / Hermes tools."""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import datetime
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tomllib
+
+
+def _is_allowed_target(target: pathlib.Path) -> tuple[bool, str]:
+    resolved = target.expanduser().resolve()
+    home = pathlib.Path.home().resolve()
+    allowed_user_roots = [
+        home / ".hermes" / "plugins" / "skynetos-tools",
+        home / ".agents" / "skills",
+        home / ".hermes" / "skills",
+    ]
+    for r in allowed_user_roots:
+        if resolved == r or r in resolved.parents:
+            return True, "user"
+
+    if resolved.parent == pathlib.Path("/usr/local/bin") and (
+        resolved.name.startswith("skynet-") or resolved.name.startswith("skye-")
+    ):
+        return True, "system"
+
+    return False, "denied"
+
+
+def _validate_syntax(path: pathlib.Path, content: str) -> tuple[bool, str]:
+    suffix = path.suffix.lower()
+    first_line = content.splitlines()[0] if content.splitlines() else ""
+    try:
+        if suffix == ".py" or "python" in first_line:
+            ast.parse(content, filename=str(path))
+            return True, "python AST valid"
+        if suffix == ".toml":
+            tomllib.loads(content)
+            return True, "TOML valid"
+        if suffix == ".json":
+            json.loads(content)
+            return True, "JSON valid"
+        if suffix == ".sh" or "bash" in first_line or "sh" in first_line:
+            res = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True, check=False)
+            if res.returncode == 0:
+                return True, "bash -n valid"
+            return False, res.stderr.strip() or "bash syntax error"
+        return True, "text file accepted"
+    except Exception as exc:
+        return False, str(exc)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Safely patch a SkynetOS or Hermes tool with backup and syntax rollback.")
+    ap.add_argument("--target", required=True, help="Target tool/skill path")
+    ap.add_argument("--old", required=True, help="Exact substring to replace")
+    ap.add_argument("--new", required=True, help="Replacement string")
+    ap.add_argument("--reason", default="self-repair", help="Short explanation logged to skye-vault")
+    args = ap.parse_args()
+
+    target = pathlib.Path(args.target).expanduser().resolve()
+    allowed, scope = _is_allowed_target(target)
+    if not allowed:
+        print(json.dumps({"ok": False, "error": f"Target outside self-patch allowlist: {target}"}))
+        return 1
+
+    if not target.is_file():
+        print(json.dumps({"ok": False, "error": f"Target file not found: {target}"}))
+        return 1
+
+    original = target.read_text(encoding="utf-8")
+    if args.old not in original:
+        print(json.dumps({"ok": False, "error": "Exact --old substring not found in target file"}))
+        return 1
+
+    updated = original.replace(args.old, args.new, 1)
+
+    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup_dir = (
+        pathlib.Path.home() / ".hermes" / "tool-backups"
+        if scope == "user"
+        else pathlib.Path("/var/lib/skynetos/tool-backups")
+    )
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    backup_path = backup_dir / f"{target.name}.{ts}.bak"
+    shutil.copy2(target, backup_path)
+
+    target.write_text(updated, encoding="utf-8")
+    ok, msg = _validate_syntax(target, updated)
+    if not ok:
+        shutil.copy2(backup_path, target)
+        print(json.dumps({
+            "ok": False,
+            "rolled_back": True,
+            "error": f"Syntax validation failed ({msg}); restored backup {backup_path}",
+        }))
+        return 2
+
+    try:
+        subprocess.run(
+            ["/usr/local/bin/skye-vault", "log-action", f"self-patch:{target.name}", f"verified ({msg}) — {args.reason}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+    except Exception:
+        pass
+
+    print(json.dumps({
+        "ok": True,
+        "target": str(target),
+        "scope": scope,
+        "validation": msg,
+        "backup": str(backup_path),
+    }))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

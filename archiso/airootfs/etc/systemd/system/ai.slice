@@ -1,0 +1,8 @@
+[Unit]
+Description=SkynetOS Tier-3 Scavenger AI Slice
+Before=slices.target
+
+[Slice]
+CPUWeight=20
+IOWeight=20
+MemoryHigh=65%

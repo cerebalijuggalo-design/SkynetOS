@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Talk to Skynet AI (Voice)
+GenericName=Voice AI Assistant
+Comment=Press Mod+Shift+V to start/stop talking to your local AI via microphone
+Exec=/usr/local/bin/skynet-voice-ai
+Icon=audio-input-microphone
+Terminal=false
+Categories=AudioVideo;Utility;System;
+Keywords=voice;ai;mic;microphone;talk;whisper;ollama;skynet;

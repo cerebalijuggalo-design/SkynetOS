@@ -1,0 +1,15 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = linux-cachyos-eac
+Target = limine
+Target = limine-mkinitcpio-hook
+Target = limine-snapper-sync
+Target = mkinitcpio
+
+[Action]
+Description = Hiding linux-cachyos-eac from Limine boot menu (EAC boots via systemd-boot)...
+When = PostTransaction
+Exec = /usr/local/bin/skynet-hide-eac-limine

@@ -1,0 +1,6 @@
+[Unit]
+Description=Strip linux-cachyos-eac entries from Limine boot menu
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/skynet-hide-eac-limine

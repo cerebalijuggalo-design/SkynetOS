@@ -1,0 +1,13 @@
+[Unit]
+Description=SkynetOS First-Boot System Provisioning (Firewall, Keyring, Flathub & Limine Snapshots)
+After=NetworkManager.service
+ConditionPathExists=!/run/archiso
+ConditionPathExists=!/var/lib/skynetos/firstboot-system.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/skynet-firstboot-system
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

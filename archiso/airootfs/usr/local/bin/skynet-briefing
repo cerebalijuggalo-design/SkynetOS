@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ALERTS=()
+FAILED="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+[[ -n "${FAILED}" ]] && ALERTS+=("Failed units: ${FAILED}")
+
+ROOT_USE="$(df --output=pcent / 2>/dev/null | tail -n1 | tr -dc '0-9')"
+[[ -n "${ROOT_USE}" && "${ROOT_USE}" -ge 85 ]] && ALERTS+=("Root disk at ${ROOT_USE}%")
+
+if [[ "${#ALERTS[@]}" -eq 0 ]]; then
+  exit 0
+fi
+
+MSG="$(printf '%s; ' "${ALERTS[@]}")"
+notify-send -u normal -t 7000 "SkynetOS Briefing" "${MSG%; }"

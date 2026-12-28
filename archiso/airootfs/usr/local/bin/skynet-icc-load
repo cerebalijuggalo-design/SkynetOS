@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Automatic Monitor ICC Color Profile Loader (for graphic design color accuracy)
+ICC_DIR="${HOME}/.local/share/icc"
+[[ -d "${ICC_DIR}" ]] || exit 0
+command -v colormgr >/dev/null 2>&1 || exit 0
+
+shopt -s nullglob
+for icc in "${ICC_DIR}"/*.icc "${ICC_DIR}"/*.icm; do
+  colormgr import-profile "${icc}" >/dev/null 2>&1 || true
+done

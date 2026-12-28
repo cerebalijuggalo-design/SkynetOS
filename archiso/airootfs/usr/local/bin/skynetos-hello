@@ -1,0 +1,1106 @@
+#!/usr/bin/env python3
+"""SkynetOS Control Center (Hello) — Streamlined GTK4 hub for System, AI/Voice, Gaming, Display & Storage."""
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+
+CONFIG_PATH = Path.home() / ".config" / "skynetos-hello.json"
+CONTROL_PATH = Path.home() / ".config" / "skynetos-control.json"
+IS_LIVE = Path("/run/archiso").exists()
+IS_EAC = "eac" in platform.release().lower()
+SKYNET_LOGO_PATH = Path("/usr/share/icons/hicolor/scalable/apps/skynetos-logo.svg")
+SKYNET_LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E070C"/>
+      <stop offset="100%" stop-color="#090A0D"/>
+    </linearGradient>
+    <linearGradient id="redMain" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F01E44"/>
+      <stop offset="100%" stop-color="#9E0B24"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2F4F8"/>
+      <stop offset="100%" stop-color="#9DA6B4"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" stroke="#750E20" stroke-width="2"/>
+  <polygon points="32,10 20,33 27.5,33 32,22.5 36.5,33 44,33" fill="url(#metal)"/>
+  <polygon points="18,37 11,50 28.5,50 25.5,43 21.5,43 24.5,37" fill="url(#redMain)"/>
+  <polygon points="46,37 53,50 35.5,50 38.5,43 42.5,43 39.5,37" fill="url(#redMain)"/>
+  <polygon points="32,29 37.5,41 26.5,41" fill="#F01E44"/>
+  <circle cx="32" cy="37.5" r="2.6" fill="#FFFFFF"/>
+</svg>"""
+
+CSS = """
+window {
+    background-color: #0B0D10;
+    color: #E6E9EE;
+    font-family: "Inter", "Noto Sans", sans-serif;
+}
+
+/* Sidebar */
+.sidebar {
+    background-color: #07080A;
+    border-right: 1px solid #1A1E24;
+    padding: 18px 14px 14px 14px;
+}
+.brand-title {
+    color: #FFFFFF;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+}
+.brand-ver {
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+    color: #E11D3F;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+.mode-pill {
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background-color: #111418;
+    border: 1px solid #1E232B;
+    color: #A7B0BC;
+}
+.mode-pill-accent {
+    background-color: #1E070C;
+    border: 1px solid #750E20;
+    color: #F7C6CF;
+}
+.nav-btn {
+    background-image: none;
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 9px 12px;
+    color: #9AA3AF;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.nav-btn:hover {
+    background-color: #12151A;
+    color: #FFFFFF;
+}
+.nav-btn.nav-active {
+    background-color: #1B070B;
+    border-color: #660B1B;
+    color: #FFFFFF;
+}
+.sidebar-footer {
+    border-top: 1px solid #1A1E24;
+    padding-top: 12px;
+    margin-top: 8px;
+    color: #9AA3AF;
+    font-size: 12px;
+}
+
+/* Main Content Area */
+.content-pane {
+    background-color: #0B0D10;
+}
+.page-wrap {
+    padding: 22px 26px 26px 26px;
+}
+.page-eyebrow {
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+    color: #E11D3F;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+.page-title {
+    color: #FFFFFF;
+    font-size: 22px;
+    font-weight: 800;
+}
+.page-sub {
+    color: #8D96A3;
+    font-size: 12.5px;
+}
+.section-hdr {
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+    color: #8D96A3;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    margin-top: 8px;
+    margin-bottom: 2px;
+}
+
+/* Featured Hero Banner Card */
+.featured-card {
+    background-image: linear-gradient(135deg, #21070D 0%, #111318 72%);
+    border: 1px solid #6E0C1D;
+    border-radius: 12px;
+    padding: 16px 18px;
+}
+.featured-card-hero {
+    background-image: linear-gradient(135deg, #2B0810 0%, #16090D 58%, #111318 100%);
+    border: 1px solid #C8102E;
+    border-radius: 13px;
+    padding: 18px 20px;
+}
+.featured-title {
+    color: #FFFFFF;
+    font-size: 15px;
+    font-weight: 800;
+}
+.featured-desc {
+    color: #B4BCC8;
+    font-size: 12px;
+}
+
+/* Primary Buttons */
+.primary-btn {
+    background-image: linear-gradient(135deg, #E11D3F 0%, #9E0B24 100%);
+    color: #FFFFFF;
+    font-size: 12.5px;
+    font-weight: 700;
+    border-radius: 9px;
+    border: 1px solid #F02447;
+    padding: 9px 18px;
+}
+.primary-btn:hover {
+    background-image: linear-gradient(135deg, #F02447 0%, #B80D2B 100%);
+}
+.hero-cta-btn {
+    background-image: linear-gradient(135deg, #F01E44 0%, #A80A25 100%);
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    border-radius: 10px;
+    border: 1px solid #FF3B5C;
+    padding: 12px 26px;
+}
+.hero-cta-btn:hover {
+    background-image: linear-gradient(135deg, #FF2B50 0%, #C8102E 100%);
+}
+
+/* Action Tile Cards */
+.action-tile {
+    background-image: none;
+    background-color: #111419;
+    border: 1px solid #1E232B;
+    border-radius: 11px;
+    padding: 11px 14px;
+    color: #E6E9EE;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+.action-tile:hover {
+    background-color: #171B22;
+    border-color: #C8102E;
+}
+.action-tile-accent {
+    background-color: #1A070B;
+    border-color: #6E0C1D;
+}
+.action-tile-accent:hover {
+    background-color: #260A10;
+    border-color: #E11D3F;
+}
+.tile-icon-well {
+    background-color: #181C23;
+    border: 1px solid #252B35;
+    border-radius: 8px;
+    min-width: 32px;
+    min-height: 32px;
+    color: #E11D3F;
+}
+.tile-title {
+    color: #F3F5F8;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+.tile-desc {
+    color: #8A93A0;
+    font-size: 11px;
+}
+
+/* Collapsible Advanced Drawer */
+expander {
+    background-color: #0E1015;
+    border: 1px solid #1C2129;
+    border-radius: 11px;
+    padding: 4px 12px 8px 12px;
+}
+expander > title {
+    padding: 8px 4px;
+    color: #B4BCC8;
+    font-size: 12px;
+    font-weight: 700;
+}
+expander > title:hover {
+    color: #FFFFFF;
+}
+
+/* Settings & Telemetry Cards */
+.group-card {
+    background-color: #111419;
+    border: 1px solid #1E232B;
+    border-radius: 11px;
+    padding: 12px 16px;
+}
+.row-sep {
+    background-color: #1C2129;
+    min-height: 1px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+.row-title {
+    color: #F3F5F8;
+    font-size: 13px;
+    font-weight: 600;
+}
+.row-desc {
+    color: #8A93A0;
+    font-size: 11.5px;
+}
+.mono-box {
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    color: #C7CFD9;
+    background-color: #0D1014;
+    border: 1px solid #1C2129;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+/* Segmented Profile & Swatch Pills */
+.seg-btn {
+    background-image: none;
+    background-color: #111419;
+    border: 1px solid #1E232B;
+    border-radius: 9px;
+    padding: 9px 12px;
+    color: #D6DCE4;
+    font-size: 12px;
+    font-weight: 600;
+}
+.seg-btn:hover {
+    background-color: #171B22;
+    border-color: #C8102E;
+    color: #FFFFFF;
+}
+.swatch-dot {
+    border-radius: 999px;
+    min-width: 12px;
+    min-height: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.swatch-crimson { background-color: #E11D3F; }
+.swatch-cyan { background-color: #38BDF8; }
+.swatch-amber { background-color: #E0A458; }
+.swatch-emerald { background-color: #4E8B63; }
+.swatch-monochrome { background-color: #C7CDD1; }
+
+.subtle-btn {
+    background-image: none;
+    background-color: #151920;
+    color: #DCE1E8;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid #242A34;
+    padding: 6px 13px;
+}
+.subtle-btn:hover {
+    background-color: #1C212A;
+    border-color: #C8102E;
+    color: #FFFFFF;
+}
+
+/* Bottom Status Bar */
+.status-bar {
+    background-color: #080A0D;
+    border-top: 1px solid #1A1E24;
+    padding: 9px 20px;
+}
+.status-dot {
+    background-color: #4E8B63;
+    border-radius: 999px;
+    min-width: 8px;
+    min-height: 8px;
+}
+.status-text {
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+    color: #9AA3AF;
+    font-size: 11.5px;
+}
+"""
+
+
+def load_json(path: Path, default: dict) -> dict:
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {**default, **data}
+    except Exception:
+        pass
+    return dict(default)
+
+
+def save_json(path: Path, data: dict) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def get_drive_health_summary() -> str:
+    lines = []
+    try:
+        res = subprocess.run(
+            ["lsblk", "-d", "-n", "-o", "NAME,SIZE,MODEL,ROTA"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        for row in res.stdout.splitlines():
+            parts = row.split(None, 3)
+            if not parts or parts[0].startswith(("loop", "zram", "sr")):
+                continue
+            name = parts[0]
+            size = parts[1] if len(parts) > 1 else "?"
+            model = parts[2] if len(parts) > 2 else "Drive"
+            temp = ""
+            for hw in Path(f"/sys/block/{name}/device").glob("hwmon/hwmon*/temp1_input"):
+                try:
+                    c = int(hw.read_text().strip()) // 1000
+                    temp = f"  |  {c}°C"
+                    break
+                except Exception:
+                    pass
+            lines.append(f"/dev/{name:<8}  {size:<7}  {model[:30]}{temp}")
+    except Exception:
+        pass
+    return "\n".join(lines[:6]) if lines else "No physical block devices reported."
+
+
+def get_rebar_status() -> str:
+    for dev in sorted(Path("/sys/class/drm").glob("card*/device")):
+        vis_p = dev / "mem_info_vis_vram_total"
+        tot_p = dev / "mem_info_vram_total"
+        if vis_p.is_file() and tot_p.is_file():
+            try:
+                vis_gb = int(vis_p.read_text().strip()) / (1024 ** 3)
+                tot_gb = int(tot_p.read_text().strip()) / (1024 ** 3)
+                state = "ACTIVE (SAM)" if vis_gb >= (tot_gb * 0.85) else "LIMITED (Enable Above 4G + ReBAR in BIOS)"
+                return f"ReBAR / SAM: {state}  •  {vis_gb:.1f} / {tot_gb:.1f} GB visible"
+            except Exception:
+                pass
+    return "ReBAR / SAM: No AMD DRM VRAM telemetry detected"
+
+
+class SkynetControlApp(Gtk.Application):
+    def __init__(self) -> None:
+        super().__init__(
+            application_id="org.skynetos.Hello",
+            flags=Gio.ApplicationFlags.FLAGS_NONE,
+        )
+        self.cfg = load_json(CONFIG_PATH, {"autostart": True})
+        self.ctrl = load_json(
+            CONTROL_PATH,
+            {"wake_word": False, "tts_enabled": True, "accent_theme": "crimson"},
+        )
+        self.status_label = None
+        self.nav_buttons: dict[str, Gtk.Button] = {}
+        self.stack: Gtk.Stack | None = None
+
+    def _make_page_shell(self, eyebrow: str, title: str, subtitle: str) -> tuple[Gtk.ScrolledWindow, Gtk.Box]:
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        scroller.set_hexpand(True)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.add_css_class("page-wrap")
+
+        hdr = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        hdr.set_margin_bottom(2)
+        e_lbl = Gtk.Label(label=eyebrow, xalign=0.0)
+        e_lbl.add_css_class("page-eyebrow")
+        t_lbl = Gtk.Label(label=title, xalign=0.0)
+        t_lbl.add_css_class("page-title")
+        s_lbl = Gtk.Label(label=subtitle, xalign=0.0)
+        s_lbl.add_css_class("page-sub")
+        hdr.append(e_lbl)
+        hdr.append(t_lbl)
+        hdr.append(s_lbl)
+        box.append(hdr)
+
+        scroller.set_child(box)
+        return scroller, box
+
+    def _section_hdr(self, text: str) -> Gtk.Label:
+        lbl = Gtk.Label(label=text, xalign=0.0)
+        lbl.add_css_class("section-hdr")
+        return lbl
+
+    def _make_tile(
+        self,
+        title: str,
+        desc: str,
+        icon_name: str,
+        cmd: list[str],
+        accent: bool = False,
+    ) -> Gtk.Button:
+        btn = Gtk.Button()
+        btn.add_css_class("action-tile")
+        if accent:
+            btn.add_css_class("action-tile-accent")
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        row.set_valign(Gtk.Align.CENTER)
+
+        well = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        well.add_css_class("tile-icon-well")
+        well.set_halign(Gtk.Align.CENTER)
+        well.set_valign(Gtk.Align.CENTER)
+        img = Gtk.Image.new_from_icon_name(icon_name)
+        img.set_pixel_size(16)
+        img.set_halign(Gtk.Align.CENTER)
+        img.set_valign(Gtk.Align.CENTER)
+        img.set_hexpand(True)
+        well.append(img)
+
+        text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        text_box.set_hexpand(True)
+        t_lbl = Gtk.Label(label=title, xalign=0.0)
+        t_lbl.add_css_class("tile-title")
+        t_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        d_lbl = Gtk.Label(label=desc, xalign=0.0)
+        d_lbl.add_css_class("tile-desc")
+        d_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        text_box.append(t_lbl)
+        text_box.append(d_lbl)
+
+        row.append(well)
+        row.append(text_box)
+        btn.set_child(row)
+        btn.connect("clicked", self._on_spawn_cmd, cmd, title)
+        return btn
+
+    def _make_tile_grid(self, items: list[tuple], cols: int = 2) -> Gtk.Grid:
+        grid = Gtk.Grid(column_spacing=10, row_spacing=10)
+        grid.set_column_homogeneous(True)
+        for idx, item in enumerate(items):
+            title, desc, icon_name, cmd = item[:4]
+            accent = item[4] if len(item) > 4 else False
+            tile = self._make_tile(title, desc, icon_name, cmd, accent=accent)
+            grid.attach(tile, idx % cols, idx // cols, 1, 1)
+        return grid
+
+    def _make_drawer(self, label: str, items: list[tuple], cols: int = 2) -> Gtk.Expander:
+        exp = Gtk.Expander(label=label)
+        exp.set_expanded(False)
+        wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        wrap.set_margin_top(8)
+        wrap.set_margin_bottom(4)
+        wrap.append(self._make_tile_grid(items, cols=cols))
+        exp.set_child(wrap)
+        return exp
+
+    def _make_featured_row(
+        self,
+        title: str,
+        desc: str,
+        btn_label: str,
+        callback,
+        hero: bool = False,
+    ) -> Gtk.Box:
+        card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        card.add_css_class("featured-card-hero" if hero else "featured-card")
+
+        txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        txt.set_hexpand(True)
+        t_lbl = Gtk.Label(label=title, xalign=0.0)
+        t_lbl.add_css_class("featured-title")
+        d_lbl = Gtk.Label(label=desc, xalign=0.0)
+        d_lbl.add_css_class("featured-desc")
+        d_lbl.set_wrap(True)
+        txt.append(t_lbl)
+        txt.append(d_lbl)
+
+        btn = Gtk.Button(label=btn_label)
+        btn.add_css_class("hero-cta-btn" if hero else "primary-btn")
+        btn.set_valign(Gtk.Align.CENTER)
+        btn.connect("clicked", callback)
+
+        card.append(txt)
+        card.append(btn)
+        return card
+
+    def _select_page(self, _btn: Gtk.Button, page_id: str) -> None:
+        if self.stack is not None:
+            self.stack.set_visible_child_name(page_id)
+        for pid, btn in self.nav_buttons.items():
+            if pid == page_id:
+                btn.add_css_class("nav-active")
+            else:
+                btn.remove_css_class("nav-active")
+
+    def do_activate(self) -> None:
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS.encode("utf-8"))
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+        win = Gtk.ApplicationWindow(application=self)
+        win.set_title("SkynetOS Control Center")
+        win.set_default_size(940, 650)
+        win.set_size_request(820, 560)
+        win.set_resizable(True)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        win.set_child(outer)
+
+        # === LEFT NAVIGATION SIDEBAR ===
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        sidebar.add_css_class("sidebar")
+        sidebar.set_size_request(232, -1)
+
+        brand_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        brand_row.set_margin_bottom(6)
+        if SKYNET_LOGO_PATH.is_file():
+            mark = Gtk.Image.new_from_file(str(SKYNET_LOGO_PATH))
+        else:
+            try:
+                tex = Gdk.Texture.new_from_bytes(GLib.Bytes.new(SKYNET_LOGO_SVG.encode("utf-8")))
+                mark = Gtk.Image.new_from_paintable(tex)
+            except Exception:
+                mark = Gtk.Image.new_from_icon_name("skynetos-logo")
+        mark.set_pixel_size(36)
+        mark.set_valign(Gtk.Align.CENTER)
+
+        brand_txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        b_title = Gtk.Label(label="SkynetOS", xalign=0.0)
+        b_title.add_css_class("brand-title")
+        b_ver = Gtk.Label(label="v1.0.0  •  Zen 3+", xalign=0.0)
+        b_ver.add_css_class("brand-ver")
+        brand_txt.append(b_title)
+        brand_txt.append(b_ver)
+        brand_row.append(mark)
+        brand_row.append(brand_txt)
+        sidebar.append(brand_row)
+
+        if IS_LIVE:
+            mode_text = "LIVE ISO ENVIRONMENT"
+            mode_accent = True
+        elif IS_EAC:
+            mode_text = "EAC KERNEL ACTIVE"
+            mode_accent = True
+        else:
+            mode_text = platform.release()[:24]
+            mode_accent = False
+
+        mode_pill = Gtk.Label(label=mode_text, xalign=0.0)
+        mode_pill.add_css_class("mode-pill")
+        if mode_accent:
+            mode_pill.add_css_class("mode-pill-accent")
+        mode_pill.set_ellipsize(Pango.EllipsizeMode.END)
+        mode_pill.set_margin_bottom(10)
+        sidebar.append(mode_pill)
+
+        nav_items = [
+            ("home", "Overview & System", "computer-symbolic"),
+            ("ai", "AI & Voice", "audio-input-microphone-symbolic"),
+            ("gaming", "Gaming & Creator", "input-gaming-symbolic"),
+            ("theme", "Theme & Display", "preferences-desktop-display-symbolic"),
+            ("storage", "Storage & Snapshots", "drive-harddisk-symbolic"),
+        ]
+        for pid, label, icon_name in nav_items:
+            btn = Gtk.Button()
+            btn.add_css_class("nav-btn")
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            ic = Gtk.Image.new_from_icon_name(icon_name)
+            ic.set_pixel_size(16)
+            lb = Gtk.Label(label=label, xalign=0.0)
+            row.append(ic)
+            row.append(lb)
+            btn.set_child(row)
+            btn.connect("clicked", self._select_page, pid)
+            self.nav_buttons[pid] = btn
+            sidebar.append(btn)
+
+        sb_spacer = Gtk.Box()
+        sb_spacer.set_vexpand(True)
+        sidebar.append(sb_spacer)
+
+        sb_footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        sb_footer.add_css_class("sidebar-footer")
+        auto_lbl = Gtk.Label(label="Launch at startup", xalign=0.0)
+        auto_lbl.set_hexpand(True)
+        auto_switch = Gtk.Switch()
+        auto_switch.set_active(bool(self.cfg.get("autostart", True)))
+        auto_switch.set_valign(Gtk.Align.CENTER)
+        auto_switch.connect("notify::active", self._on_toggle_autostart)
+        sb_footer.append(auto_lbl)
+        sb_footer.append(auto_switch)
+        sidebar.append(sb_footer)
+
+        outer.append(sidebar)
+
+        # === RIGHT PANE (STACK + STATUS BAR) ===
+        right_pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        right_pane.add_css_class("content-pane")
+        right_pane.set_hexpand(True)
+        right_pane.set_vexpand(True)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(140)
+        self.stack.set_vexpand(True)
+        self.stack.set_hexpand(True)
+
+        # --- PAGE 1: OVERVIEW & SYSTEM ---
+        sc_home, pg_home = self._make_page_shell(
+            "SYSTEM CONTROL",
+            "Overview & System",
+            "Quick setup, safe updates, and system administration.",
+        )
+        if IS_LIVE:
+            pg_home.append(
+                self._make_featured_row(
+                    "Install SkynetOS 1.0.0 to Disk",
+                    "Guided Btrfs + Limine + Snapper bare-metal installer (4 GiB ESP, optional LUKS2).",
+                    "Install SkynetOS",
+                    self._on_launch_installer,
+                    hero=True,
+                )
+            )
+        else:
+            pg_home.append(
+                self._make_featured_row(
+                    "Boot to Signed EAC Kernel",
+                    "One-time reboot into the isolated Easy Anti-Cheat kernel via systemd-boot.",
+                    "Boot EAC Kernel",
+                    lambda b: self._on_spawn_cmd(b, ["kitty", "-e", "/usr/local/bin/skynet-eac-boot"], "EAC Kernel Boot"),
+                    hero=True,
+                )
+            )
+
+        pg_home.append(self._section_hdr("ESSENTIALS"))
+        pg_home.append(
+            self._make_tile_grid(
+                [
+                    ("Safe System Update", "Snapshot-backed pacman, AUR & Flatpak upgrade", "system-software-update-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-update"]),
+                    ("System Doctor", "Verify Umbriel, Limine, Snapper & services", "emblem-ok-symbolic", ["kitty", "-e", "bash", "-c", "/usr/local/bin/skynet-doctor; echo; read -rp 'Press Enter...' _"]),
+                    ("Apps & Updates (Shelly)", "Browse and manage Arch/CachyOS packages", "system-software-install-symbolic", ["shelly-ui"]),
+                    ("Power & Boot Menu", "Reboot to UEFI, Windows, or EAC kernel", "system-shutdown-symbolic", ["kitty", "--class", "skynet-floating", "-e", "/usr/local/bin/skynet-reboot"]),
+                ]
+            )
+        )
+
+        adv_home = [
+            ("EAC & Secure Boot Setup", "Enroll sbctl keys and configure signed boot", "security-high-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-eac-setup"]),
+            ("EAC Status Check", "Inspect active kernel & Secure Boot state", "dialog-information-symbolic", ["kitty", "-e", "bash", "-c", "sudo eac-status; echo; read -rp 'Press Enter...' _"]),
+            ("CachyOS Kernel Manager", "Switch kernels & sched-ext schedulers", "applications-system-symbolic", ["cachyos-kernel-manager"]),
+            ("Web App Creator (Zen)", "Wrap any website as a standalone desktop app", "web-browser-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-webapp"]),
+            ("TPM2 Disk Auto-Unlock", "Bind LUKS2 volume to motherboard TPM2", "dialog-password-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-tpm-unlock"]),
+            ("Keybind Cheat Sheet", "All Umbriel, Noctalia & AI shortcuts (Mod+F1)", "input-keyboard-symbolic", ["/usr/local/bin/skynet-keybinds"]),
+        ]
+        if IS_LIVE:
+            adv_home.insert(
+                0,
+                ("Live ISO Rescue Toolkit", "Repair Btrfs mounts, Limine, or Secure Boot", "utilities-terminal-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-rescue"], True),
+            )
+        pg_home.append(self._make_drawer("Advanced & Security Tools", adv_home))
+        self.stack.add_named(sc_home, "home")
+
+        # --- PAGE 2: AI & VOICE ---
+        sc_ai, pg_ai = self._make_page_shell(
+            "SKYE NET LOCAL AI",
+            "AI & Voice",
+            "One-click Hermes Agent + local Ollama setup, voice dictation, and vision.",
+        )
+
+        hermes_ready = shutil.which("hermes") is not None
+        ai_cta_title = "Local AI & Hermes Ready" if hermes_ready else "Set Up Local AI & Hermes"
+        ai_cta_desc = (
+            "Hermes Agent is installed. Re-run anytime to update Hermes, pull new Ollama models, or refresh Whisper weights."
+            if hermes_ready
+            else "Installs Hermes Agent, pulls VRAM-tuned Ollama models & Whisper voice weights, and enables the skynetos-tools plugin."
+        )
+        ai_cta_btn = "Update AI Setup" if hermes_ready else "Setup AI"
+        pg_ai.append(
+            self._make_featured_row(
+                ai_cta_title,
+                ai_cta_desc,
+                ai_cta_btn,
+                lambda b: self._on_spawn_cmd(b, ["kitty", "-e", "sudo", "skynet-bootstrap-ai"], "Setup AI (Hermes + Ollama)"),
+                hero=True,
+            )
+        )
+
+        toggle_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        toggle_card.add_css_class("group-card")
+
+        wake_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        wake_txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        wake_txt.set_hexpand(True)
+        w_t = Gtk.Label(label='Wake-Word Voice Activation ("Hey Skye / Hey Skynet")', xalign=0.0)
+        w_t.add_css_class("row-title")
+        w_d = Gtk.Label(label="Hands-free local listener routed to Skye Net", xalign=0.0)
+        w_d.add_css_class("row-desc")
+        wake_txt.append(w_t)
+        wake_txt.append(w_d)
+        wake_sw = Gtk.Switch()
+        wake_sw.set_valign(Gtk.Align.CENTER)
+        wake_sw.set_active(bool(self.ctrl.get("wake_word", False)))
+        wake_sw.connect("notify::active", self._on_toggle_wake)
+        wake_row.append(wake_txt)
+        wake_row.append(wake_sw)
+        toggle_card.append(wake_row)
+
+        sep = Gtk.Box()
+        sep.add_css_class("row-sep")
+        toggle_card.append(sep)
+
+        tts_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        tts_txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        tts_txt.set_hexpand(True)
+        t_t = Gtk.Label(label="Spoken AI Replies (Local Kokoro TTS)", xalign=0.0)
+        t_t.add_css_class("row-title")
+        t_d = Gtk.Label(label="CPU-first neural speech synthesis inside ai.slice", xalign=0.0)
+        t_d.add_css_class("row-desc")
+        tts_txt.append(t_t)
+        tts_txt.append(t_d)
+        tts_sw = Gtk.Switch()
+        tts_sw.set_valign(Gtk.Align.CENTER)
+        tts_sw.set_active(bool(self.ctrl.get("tts_enabled", True)))
+        tts_sw.connect("notify::active", self._on_toggle_tts)
+        tts_row.append(tts_txt)
+        tts_row.append(tts_sw)
+        toggle_card.append(tts_row)
+        pg_ai.append(toggle_card)
+
+        pg_ai.append(self._section_hdr("DAILY AI TOOLS"))
+        pg_ai.append(
+            self._make_tile_grid(
+                [
+                    ("Skynet AI Agent Hub", "Launch Hermes / coding agents (Mod+A)", "utilities-terminal-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-agent"]),
+                    ("Continuous Voice AI", "Two-way Whisper + Ollama + TTS (Mod+Shift+V)", "audio-input-microphone-symbolic", ["/usr/local/bin/skynet-voice-ai", "--interactive"]),
+                    ("Screen-Context Vision AI", "Capture region & analyze locally (Mod+Shift+A)", "camera-photo-symbolic", ["/usr/local/bin/skynet-screen-ai"]),
+                    ("AI Status & Provider Switcher", "Inspect VRAM & toggle Local Ollama / Cloud", "network-server-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-ai-status"]),
+                ]
+            )
+        )
+
+        pg_ai.append(
+            self._make_drawer(
+                "Advanced AI, Gateway & Diagnostics",
+                [
+                    ("Phone Messaging Gateway", "Connect Telegram / mobile chat to Hermes", "mail-send-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-hermes-gateway"]),
+                    ("Diagnose Latest Crash", "Auto-analyze journald errors with AI", "dialog-warning-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-diagnose-crash"]),
+                    ("SkynetOS Agent Guide", "View /etc/skynetos/AGENTS.md reference", "accessories-text-editor-symbolic", ["kitty", "-e", "less", "/etc/skynetos/AGENTS.md"]),
+                ],
+            )
+        )
+        self.stack.add_named(sc_ai, "ai")
+
+        # --- PAGE 3: GAMING & CREATOR ---
+        sc_game, pg_game = self._make_page_shell(
+            "RYZEN & RADEON PERFORMANCE",
+            "Gaming & Creator",
+            "GPU profiles, Battle Mode, AMD VAAPI capture, and Proton tools.",
+        )
+
+        rebar_lbl = Gtk.Label(label=get_rebar_status(), xalign=0.0)
+        rebar_lbl.add_css_class("mono-box")
+        rebar_lbl.set_selectable(True)
+        pg_game.append(rebar_lbl)
+
+        pg_game.append(self._section_hdr("AMD GPU POWER PROFILE (LACT)"))
+        gpu_grid = Gtk.Grid(column_spacing=10, row_spacing=10)
+        gpu_grid.set_column_homogeneous(True)
+        for idx, (lbl, prof) in enumerate([("Quiet", "quiet"), ("Balanced", "balanced"), ("Performance", "performance")]):
+            b = Gtk.Button(label=f"{lbl} Profile")
+            b.add_css_class("seg-btn")
+            b.connect("clicked", self._on_spawn_cmd, ["/usr/local/bin/skynet-gpu-profile", prof], f"{lbl} GPU Profile")
+            gpu_grid.attach(b, idx, 0, 1, 1)
+        pg_game.append(gpu_grid)
+
+        pg_game.append(self._section_hdr("QUICK GAMING & CAPTURE"))
+        pg_game.append(
+            self._make_tile_grid(
+                [
+                    ("Toggle Battle Mode", "Max clocks + quiet notifications (Mod+F12)", "weather-storm-symbolic", ["/usr/local/bin/skynet-battle-mode"], True),
+                    ("OBS Studio (AMD VAAPI)", "Hardware-accelerated streaming & recording", "camera-video-symbolic", ["obs"]),
+                    ("GPU Screen Recorder", "Low-overhead shadowplay replay buffer", "media-record-symbolic", ["gpu-screen-recorder-ui"]),
+                    ("Game Save Backups (Ludusavi)", "Back up & restore PC game saves safely", "document-save-symbolic", ["flatpak", "run", "com.github.mtkennerly.ludusavi"]),
+                ]
+            )
+        )
+
+        pg_game.append(
+            self._make_drawer(
+                "Audio EQ Presets (EasyEffects)",
+                [
+                    ("Competitive Footsteps", "High-clarity spatial boost for FPS titles", "audio-headphones-symbolic", ["/usr/local/bin/skynet-audio-preset", "Skynet-Competitive-Footsteps"]),
+                    ("Warm Cinema", "Rich low-end curve for movies & story games", "audio-speakers-symbolic", ["/usr/local/bin/skynet-audio-preset", "Skynet-Warm-Cinema"]),
+                    ("Studio Flat", "Neutral reference monitoring curve", "audio-card-symbolic", ["/usr/local/bin/skynet-audio-preset", "Skynet-Studio-Flat"]),
+                    ("Mic Noise Gate + Deep", "Broadcast vocal gate & warmth for comms", "audio-input-microphone-symbolic", ["/usr/local/bin/skynet-audio-preset", "Skynet-Mic-NoiseGate-Deep"]),
+                ],
+            )
+        )
+
+        pg_game.append(
+            self._make_drawer(
+                "Proton, Overlays & Ryzen X3D Tools",
+                [
+                    ("Proton Launch Helper", "Generate HDR, FSR4 & Gamescope flags", "preferences-other-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-proton-tune"]),
+                    ("Update Latest GE-Proton", "Fetch newest GloriousEggroll release", "software-update-available-symbolic", ["kitty", "-e", "bash", "-c", "/usr/local/bin/skynet-proton-update; read -rp 'Press Enter...' _"]),
+                    ("Protontricks GUI", "Run winetricks inside Steam prefixes", "applications-utilities-symbolic", ["protontricks", "--gui"]),
+                    ("GOverlay / MangoHud", "Customize FPS overlay & frametime graphs", "utilities-system-monitor-symbolic", ["goverlay"]),
+                    ("Install / Update Decky Loader", "Steam Big Picture plugin manager", "emblem-system-symbolic", ["kitty", "-e", "bash", "-c", "/usr/local/bin/skynet-install-decky; read -rp 'Press Enter...' _"]),
+                    ("Ryzen X3D: Cache Mode", "Pin games to 3D V-Cache CCD", "cpu-symbolic", ["/usr/local/bin/skynet-x3d-mode", "cache"]),
+                    ("Ryzen X3D: Frequency Mode", "Favor higher-boost CCD for productivity", "cpu-symbolic", ["/usr/local/bin/skynet-x3d-mode", "frequency"]),
+                ],
+            )
+        )
+        self.stack.add_named(sc_game, "gaming")
+
+        # --- PAGE 4: THEME & DISPLAY ---
+        sc_theme, pg_theme = self._make_page_shell(
+            "VISUAL IDENTITY & OUTPUTS",
+            "Theme & Display",
+            "Switch live Skynet accent palettes, night-light, HDR refresh rates, and monitors.",
+        )
+
+        pg_theme.append(self._section_hdr("LIVE SKYNET ACCENT PALETTE"))
+        swatch_grid = Gtk.Grid(column_spacing=8, row_spacing=8)
+        swatch_grid.set_column_homogeneous(True)
+        for idx, (lbl, slug, scls) in enumerate(
+            [
+                ("Crimson", "crimson", "swatch-crimson"),
+                ("Cyan", "cyan", "swatch-cyan"),
+                ("Amber", "amber", "swatch-amber"),
+                ("Emerald", "emerald", "swatch-emerald"),
+                ("Mono", "monochrome", "swatch-monochrome"),
+            ]
+        ):
+            b = Gtk.Button()
+            b.add_css_class("seg-btn")
+            r = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            r.set_halign(Gtk.Align.CENTER)
+            dot = Gtk.Box()
+            dot.add_css_class("swatch-dot")
+            dot.add_css_class(scls)
+            dot.set_valign(Gtk.Align.CENTER)
+            r.append(dot)
+            r.append(Gtk.Label(label=lbl))
+            b.set_child(r)
+            b.connect("clicked", self._on_spawn_cmd, ["/usr/local/bin/skynet-theme-switch", slug], f"{lbl} Accent Theme")
+            swatch_grid.attach(b, idx, 0, 1, 1)
+        pg_theme.append(swatch_grid)
+
+        pg_theme.append(self._section_hdr("DISPLAY & NIGHT-LIGHT"))
+        pg_theme.append(
+            self._make_tile_grid(
+                [
+                    ("Toggle Night-Light", "Instant 4200K Wayland warm filter (Mod+Shift+N)", "weather-clear-night-symbolic", ["/usr/local/bin/skynet-nightlight"], True),
+                    ("Auto-Tune Max Hz + HDR", "Apply native resolution, VRR & max refresh", "preferences-desktop-display-symbolic", ["/usr/local/bin/skynet-display-autotune"]),
+                    ("Display Setup (wdisplays)", "Arrange multi-monitor layout & scaling", "video-display-symbolic", ["wdisplays"]),
+                    ("Auto-Match Wallpapers", "Re-apply theme-matched display wallpapers", "preferences-desktop-wallpaper-symbolic", ["/usr/local/bin/skynetos-apply-wallpaper", "--force"]),
+                ]
+            )
+        )
+
+        pg_theme.append(
+            self._make_drawer(
+                "Fonts & Extra Display Tools",
+                [("Font Manager", "Inspect & manage installed system fonts", "preferences-desktop-font-symbolic", ["font-manager"])],
+                cols=1,
+            )
+        )
+        self.stack.add_named(sc_theme, "theme")
+
+        # --- PAGE 5: STORAGE & SNAPSHOTS ---
+        sc_stor, pg_stor = self._make_page_shell(
+            "BTRFS & LIMINE RECOVERY",
+            "Storage & Snapshots",
+            "Bootable snapshot rollback, live NVMe health, NAS mounts, and cleanup.",
+        )
+
+        pg_stor.append(
+            self._make_featured_row(
+                "Restore Bootable Snapshot (Limine)",
+                "Roll back both the Btrfs root subvolume and its matching /boot kernel & initramfs.",
+                "Restore Snapshot",
+                lambda b: self._on_spawn_cmd(
+                    b,
+                    ["kitty", "-e", "bash", "-c", 'sudo limine-snapper-info; echo; sudo limine-snapper-restore; echo; read -rp "Press Enter..." _'],
+                    "Limine Snapshot Restore",
+                ),
+                hero=True,
+            )
+        )
+
+        pg_stor.append(self._section_hdr("LIVE DRIVE & NVME HEALTH"))
+        drv_lbl = Gtk.Label(label=get_drive_health_summary(), xalign=0.0)
+        drv_lbl.add_css_class("mono-box")
+        drv_lbl.set_selectable(True)
+        pg_stor.append(drv_lbl)
+
+        pg_stor.append(self._section_hdr("STORAGE ESSENTIALS"))
+        pg_stor.append(
+            self._make_tile_grid(
+                [
+                    ("Take Manual Snapshot (+ Sync)", "Create Snapper restore point & sync Limine", "camera-photo-symbolic", ["kitty", "-e", "bash", "-c", 'sudo snapper -c root create --description "Manual SkynetOS Snapshot" && sudo limine-snapper-sync && sudo limine-snapper-info; read -rp "Press Enter..." _']),
+                    ("Mount SMB / Unraid NAS", "Guided LAN share automount into /mnt", "network-workgroup-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-mount-nas"]),
+                    ("LocalSend (LAN File Drop)", "Fast AirDrop-style transfers on local network", "send-to-symbolic", ["flatpak", "run", "org.localsend.localsend_app"]),
+                    ("Orphan & Cache Cleaner", "Prune unused packages & old build caches", "user-trash-symbolic", ["kitty", "-e", "/usr/local/bin/skynet-clean"]),
+                ]
+            )
+        )
+
+        pg_stor.append(
+            self._make_drawer(
+                "Disk & Snapshot Inspection Tools",
+                [
+                    ("Btrfs Snapshot Browser", "Inspect subvolumes & browse snapshot files", "drive-harddisk-symbolic", ["btrfs-assistant"]),
+                    ("GNOME Disks Utility", "Format drives, edit mount options & benchmark", "drive-multidisk-symbolic", ["gnome-disks"]),
+                    ("Detailed NVMe SMART Report", "Scan SMART wear metrics & block layout", "dialog-information-symbolic", ["kitty", "-e", "bash", "-c", "sudo smartctl --scan; lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS; read -rp 'Press Enter...' _"]),
+                ],
+            )
+        )
+        self.stack.add_named(sc_stor, "storage")
+
+        right_pane.append(self.stack)
+
+        # === BOTTOM STATUS BAR ===
+        status_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        status_bar.add_css_class("status-bar")
+
+        s_dot = Gtk.Box()
+        s_dot.add_css_class("status-dot")
+        s_dot.set_valign(Gtk.Align.CENTER)
+
+        self.status_label = Gtk.Label(label="Ready.", xalign=0.0)
+        self.status_label.add_css_class("status-text")
+        self.status_label.set_hexpand(True)
+        self.status_label.set_ellipsize(Pango.EllipsizeMode.END)
+
+        notes_btn = Gtk.Button(label="Release Notes")
+        notes_btn.add_css_class("subtle-btn")
+        notes_btn.connect("clicked", self._on_spawn_cmd, ["xdg-open", "/usr/local/share/skynetos/release-notes.html"], "Release Notes")
+
+        close_btn = Gtk.Button(label="Close")
+        close_btn.add_css_class("subtle-btn")
+        close_btn.connect("clicked", lambda *_: win.close())
+
+        status_bar.append(s_dot)
+        status_bar.append(self.status_label)
+        status_bar.append(notes_btn)
+        status_bar.append(close_btn)
+        right_pane.append(status_bar)
+
+        outer.append(right_pane)
+
+        self._select_page(self.nav_buttons["home"], "home")
+        win.present()
+
+    def _set_status(self, msg: str) -> None:
+        if self.status_label is not None:
+            self.status_label.set_text(msg)
+
+    def _on_toggle_autostart(self, switch: Gtk.Switch, _pspec) -> None:
+        self.cfg["autostart"] = switch.get_active()
+        save_json(CONFIG_PATH, self.cfg)
+        self._set_status("Autostart enabled." if switch.get_active() else "Autostart disabled.")
+
+    def _on_toggle_wake(self, switch: Gtk.Switch, _pspec) -> None:
+        enabled = switch.get_active()
+        self.ctrl["wake_word"] = enabled
+        save_json(CONTROL_PATH, self.ctrl)
+        if enabled:
+            if subprocess.run(["pgrep", "-f", "/usr/local/bin/skynet-wake"], stdout=subprocess.DEVNULL).returncode != 0:
+                subprocess.Popen(
+                    ["/usr/local/bin/skynet-wake"],
+                    start_new_session=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            self._set_status('Skye Net wake-word listener enabled ("Hey Skye / Hey Skynet").')
+        else:
+            self._set_status("Wake-word listener paused.")
+
+    def _on_toggle_tts(self, switch: Gtk.Switch, _pspec) -> None:
+        self.ctrl["tts_enabled"] = switch.get_active()
+        save_json(CONTROL_PATH, self.ctrl)
+        self._set_status("Spoken AI replies enabled." if switch.get_active() else "Spoken AI replies muted.")
+
+    def _on_launch_installer(self, _btn: Gtk.Button) -> None:
+        self._spawn(["kitty", "-e", "/usr/local/bin/skynetos-install"], "SkynetOS Installer")
+
+    def _on_spawn_cmd(self, _btn: Gtk.Button, cmd: list[str], name: str) -> None:
+        self._spawn(cmd, name)
+
+    def _spawn(self, cmd: list[str], name: str) -> None:
+        if not shutil.which(cmd[0]) and not Path(cmd[0]).exists():
+            self._set_status(f"Could not find '{cmd[0]}' for {name}.")
+            return
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                start_new_session=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self._set_status(f"Launched {name}")
+            if "Installer" in name:
+                GLib.timeout_add(1500, self._check_installer_proc, proc)
+        except Exception as exc:
+            self._set_status(f"Failed to launch {name}: {exc}")
+
+    def _check_installer_proc(self, proc: subprocess.Popen) -> bool:
+        rc = proc.poll()
+        if rc is None:
+            self._set_status("SkynetOS Installer running.")
+        elif rc != 0:
+            err = f"Installer exited (code {rc}). Check /tmp/skynetos-installer.log"
+            log_p = Path("/tmp/skynetos-installer.log")
+            if log_p.exists():
+                lines = [l.strip() for l in log_p.read_text(errors="ignore").splitlines() if l.strip()]
+                if lines:
+                    err = f"Installer error ({rc}): {lines[-1][:110]}"
+            self._set_status(err)
+        return False
+
+
+def main() -> int:
+    if "--autostart" in sys.argv:
+        cfg = load_json(CONFIG_PATH, {"autostart": True})
+        if not cfg.get("autostart", True):
+            return 0
+        sys.argv = [arg for arg in sys.argv if arg != "--autostart"]
+    app = SkynetControlApp()
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

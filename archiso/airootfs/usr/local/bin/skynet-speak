@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Unified Local TTS for Skye Net (British Female): Kokoro-82M (bf_emma) -> Piper -> espeak-ng (en-gb+f3)
+CFG="${HOME}/.config/skynetos-control.json"
+if [[ -f "${CFG}" ]]; then
+  ENABLED="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("1" if d.get("tts_enabled", True) else "0")' "${CFG}" 2>/dev/null || echo 1)"
+  [[ "${ENABLED}" == "0" ]] && exit 0
+fi
+
+TEXT="${*:-}"
+if [[ -z "${TEXT}" && ! -t 0 ]]; then
+  TEXT="$(cat)"
+fi
+TEXT="$(printf '%s' "${TEXT}" | sed -E 's/[`*_#>]//g; s/\[([^]]+)\]\([^)]+\)/\1/g' | tr '\n' ' ' | cut -c1-1200)"
+[[ -z "${TEXT}" ]] && exit 0
+
+# Tier 1: Kokoro-82M FastAPI (bf_emma = crisp British female)
+if curl -fsS --max-time 0.5 http://127.0.0.1:8880/health >/dev/null 2>&1 || curl -fsS --max-time 0.5 http://127.0.0.1:8880/v1/models >/dev/null 2>&1; then
+  TMP_WAV="/tmp/skynet-tts-${UID}.wav"
+  PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({"model":"kokoro","input":sys.argv[1],"voice":"bf_emma","response_format":"wav"}))' "${TEXT}")"
+  if curl -fsS --max-time 15 -X POST http://127.0.0.1:8880/v1/audio/speech \
+      -H "Content-Type: application/json" -d "${PAYLOAD}" -o "${TMP_WAV}" 2>/dev/null && [[ -s "${TMP_WAV}" ]]; then
+    pw-play "${TMP_WAV}" >/dev/null 2>&1 || true
+    rm -f "${TMP_WAV}"
+    exit 0
+  fi
+  rm -f "${TMP_WAV}"
+fi
+
+# Tier 2: Piper neural TTS (prefers British female voice if installed)
+for pm in "${HOME}/.local/share/piper/en_GB-alba-medium.onnx" "${HOME}/.local/share/piper/en_GB-cori-medium.onnx" "${HOME}/.local/share/piper/en_US-lessac-medium.onnx"; do
+  if command -v piper >/dev/null 2>&1 && [[ -f "${pm}" ]]; then
+    printf '%s\n' "${TEXT}" | piper --model "${pm}" --output_raw 2>/dev/null | pw-play --raw --rate 22050 --channels 1 --format s16 - >/dev/null 2>&1 || true
+    exit 0
+  fi
+done
+
+# Tier 3: espeak-ng British female voice (always available offline)
+if command -v espeak-ng >/dev/null 2>&1; then
+  espeak-ng -v en-gb+f3 -s 162 -p 56 "${TEXT}" >/dev/null 2>&1 || true
+fi

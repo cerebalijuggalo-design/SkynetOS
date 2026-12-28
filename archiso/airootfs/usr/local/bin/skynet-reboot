@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CHOICE="$(gum choose --header "SkynetOS Power & Boot Menu" \
+  "Reboot" \
+  "Reboot to UEFI / BIOS" \
+  "Reboot to Windows" \
+  "Reboot to EAC Kernel" \
+  "Snapshot & Reboot" \
+  "Shut Down" \
+  "Cancel")"
+
+case "${CHOICE}" in
+  "Reboot")
+    systemctl reboot
+    ;;
+  "Reboot to UEFI / BIOS")
+    systemctl reboot --firmware-setup
+    ;;
+  "Reboot to Windows")
+    WIN_NUM="$(efibootmgr 2>/dev/null | grep -i "Windows Boot Manager" | head -n1 | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\).*/\1/p')"
+    if [[ -n "${WIN_NUM}" ]]; then
+      sudo efibootmgr -n "${WIN_NUM}" && systemctl reboot
+    else
+      echo "No Windows Boot Manager entry found in UEFI NVRAM."
+      read -rp "Press Enter to close..." _
+    fi
+    ;;
+  "Reboot to EAC Kernel")
+    exec /usr/local/bin/skynet-eac-boot
+    ;;
+  "Snapshot & Reboot")
+    sudo snapper create --description "Pre-Reboot Snapshot" || true
+    command -v limine-snapper-sync >/dev/null 2>&1 && sudo limine-snapper-sync || true
+    systemctl reboot
+    ;;
+  "Shut Down")
+    systemctl poweroff
+    ;;
+  *)
+    exit 0
+    ;;
+esac

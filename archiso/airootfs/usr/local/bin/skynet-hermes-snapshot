@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DEST="${HOME}/.hermes/snapshots"
+mkdir -p "${DEST}"
+TS="$(date +%Y%m%d-%H%M%S)"
+ARCHIVE="${DEST}/hermes-skills-${TS}.tar.gz"
+tar -czf "${ARCHIVE}" -C "${HOME}" .hermes/config.yaml .hermes/MEMORY.md .hermes/USER.md .hermes/plugins .agents/skills 2>/dev/null || true
+ls -1t "${DEST}"/hermes-skills-*.tar.gz 2>/dev/null | tail -n +15 | xargs -r rm -f

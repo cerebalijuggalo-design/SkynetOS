@@ -1,0 +1,16 @@
+{
+  "input": {
+    "blocklist": [],
+    "gate#0": {
+      "attack": 5.0,
+      "bypass": false,
+      "curve-threshold": -38.0,
+      "curve-zone": -6.0,
+      "input-gain": 0.0,
+      "output-gain": 0.0,
+      "reduction": -24.0,
+      "release": 150.0
+    },
+    "plugins_order": ["gate#0"]
+  }
+}

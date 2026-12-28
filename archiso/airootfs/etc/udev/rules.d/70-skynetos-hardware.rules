@@ -1,0 +1,3 @@
+# Lian Li SL V2 controller access (I/O schedulers live in 60-skynetos-io.rules; USB no-autosuspend lives in 65-skynetos-usb-nopm.rules)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0cf2", ATTRS{idProduct}=="a103", MODE="0660", GROUP="wheel", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0cf2", ATTRS{idProduct}=="a105", MODE="0660", GROUP="wheel", TAG+="uaccess"

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+FILE="${1:-}"
+[[ -n "${FILE}" && -f "${FILE}" ]] || { echo "Usage: skynet-ai-file <path>"; exit 1; }
+
+ACTION="$(gum choose --header "Skye Net File Action: $(basename "${FILE}")" \
+  "Summarize & Diagnose with Local AI" \
+  "Index into skye-vault for Later Recall" \
+  "Open in Hermes Agent")"
+
+case "${ACTION}" in
+  "Summarize & Diagnose with Local AI")
+    MODEL="$(ollama list 2>/dev/null | awk 'NR==2{print $1}')"
+    [[ -n "${MODEL}" ]] || { echo "No Ollama model found."; read -rp "Press Enter..." _; exit 1; }
+    head -c 16000 "${FILE}" | ollama run "${MODEL}" "Summarize this file and flag any errors or important details:"
+    echo ""
+    read -rp "Press Enter to close..." _
+    ;;
+  "Index into skye-vault for Later Recall")
+    CONTENT="$(head -c 4000 "${FILE}")"
+    /usr/local/bin/skye-vault remember --category reference --title "$(basename "${FILE}")" --content "${CONTENT}" --tags "file,luciole" --source "${FILE}"
+    echo "Saved to skye-vault."
+    read -rp "Press Enter to close..." _
+    ;;
+  "Open in Hermes Agent")
+    exec hermes "Inspect and help me with this file: ${FILE}"
+    ;;
+esac

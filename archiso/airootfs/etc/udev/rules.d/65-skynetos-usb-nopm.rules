@@ -1,0 +1,3 @@
+# Disable USB autosuspend for HID peripherals (mice, keyboards, gamepads) and USB Audio DACs
+ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="03", TEST=="../power/control", ATTR{../power/control}="on"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="01", TEST=="../power/control", ATTR{../power/control}="on"

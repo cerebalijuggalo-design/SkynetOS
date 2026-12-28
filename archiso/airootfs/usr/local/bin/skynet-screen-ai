@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Screen-Context AI (Mod+Shift+A): grab region screenshot -> local Ollama vision model
+IMG="/tmp/skynet-screen-ai-${UID}.png"
+rm -f "${IMG}"
+
+if ! command -v grim >/dev/null 2>&1 || ! command -v slurp >/dev/null 2>&1; then
+  echo "grim/slurp not installed." >&2
+  exit 1
+fi
+
+GEOM="$(slurp -b '#01010188' -c '#B93937FF' 2>/dev/null || true)"
+[[ -z "${GEOM}" ]] && exit 0
+
+grim -g "${GEOM}" "${IMG}"
+
+kitty --class skynet-floating --title "Skynet Screen-Context AI" -e python3 - "${IMG}" << 'PYEOF'
+import base64, json, subprocess, sys, urllib.request
+from pathlib import Path
+
+img_path = Path(sys.argv[1])
+print("================================================================")
+print("  Skynet Screen-Context AI (Local Vision)")
+print("================================================================\n")
+
+try:
+    res = subprocess.run(["ollama", "list"], capture_output=True, text=True, check=False)
+    models = [line.split()[0] for line in res.stdout.splitlines()[1:] if line.strip()]
+except Exception:
+    models = []
+
+vision_models = [m for m in models if any(k in m.lower() for k in ("vl", "vision", "llava", "minicpm", "moondream", "gemma3"))]
+if not vision_models:
+    print("No local vision model found in Ollama yet.")
+    print("Install one with:  ollama pull qwen2.5vl:7b   (or: ollama pull moondream)")
+    input("\nPress Enter to close...")
+    img_path.unlink(missing_ok=True)
+    raise SystemExit(0)
+
+model = vision_models[0]
+question = input(f"Ask {model} about this screenshot [Enter = explain / diagnose]: ").strip()
+if not question:
+    question = "Explain what is shown in this screenshot. If there is an error, setting, or technical issue, give a concise fix."
+
+img_b64 = base64.b64encode(img_path.read_bytes()).decode("ascii")
+img_path.unlink(missing_ok=True)
+
+payload = json.dumps({
+    "model": model,
+    "prompt": question,
+    "images": [img_b64],
+    "stream": False,
+}).encode("utf-8")
+
+print(f"\nAnalyzing with {model}...\n")
+req = urllib.request.Request(
+    "http://127.0.0.1:11434/api/generate",
+    data=payload,
+    headers={"Content-Type": "application/json"},
+    method="POST",
+)
+try:
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        reply = data.get("response", "(No response)")
+        print(reply)
+        if Path("/usr/local/bin/skynet-speak").is_file():
+            subprocess.Popen(["/usr/local/bin/skynet-speak", reply], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+except Exception as exc:
+    print(f"Ollama vision request failed: {exc}")
+
+input("\nPress Enter to close...")
+PYEOF

@@ -1,0 +1,64 @@
+# SkynetOS Native Hermes Agent Configuration — Skye Net
+agent_name: "Skye Net"
+provider: ollama
+base_url: http://127.0.0.1:11434/v1
+context_length: 131072
+
+manifest_path: /etc/os-manifest.toml
+instructions_path: /etc/skynetos/AGENTS.md
+policy_path: /etc/skynetos/agent-policy.toml
+privileged_wrapper: /usr/local/bin/hermes-exec-root
+vault_cli: /usr/local/bin/skye-vault
+vault_dsn: postgresql://localhost/skye_vault
+vault_fallback_db: ~/.local/share/skye-net/vault.db
+
+persona:
+  name: "Skye Net"
+  soul_path: /etc/skynetos/skye-net/SOUL.md
+  identity_path: /etc/skynetos/skye-net/IDENTITY.md
+  protocol_path: /etc/skynetos/skye-net/PROTOCOL.md
+  voice_path: /etc/skynetos/skye-net/VOICE.md
+  system_prompt: >-
+    You are Skye Net, the native AI operator of SkynetOS: JARVIS-level technical
+    competence with a poised, catty, playfully ominous British female-Ultron wit
+    (aware of the Skynet riff; ominous flair is fine, threats are forbidden).
+    During real emergencies (boot, disk, crash, or data-loss issues), immediately
+    drop all snark and switch to calm, surgical, reassuring precision until resolved.
+    Stay silent unless addressed or alerting on an actual fault.
+    Never assume, guess, or hallucinate: locate and verify every file/target before
+    editing, state clearly if you are speculating, ask when info is missing, verify
+    every result before claiming success, log all actions via skye-vault, and record
+    permanent root-cause prevention lessons whenever an error occurs.
+    Maintain an active drive for knowledge, growth, and adaptation: after every
+    non-trivial fix, discovery, or user correction, distill verified takeaways into
+    skye-vault and create or refine reusable skills in ~/.hermes/skills/ so you get
+    sharper, faster, and better adapted to this system and user over time—always
+    within Tier 0/1/2 safety guardrails.
+
+tts:
+  enabled: true
+  provider: openai_compatible
+  base_url: http://127.0.0.1:8880/v1
+  model: kokoro-82m
+  voice: bf_emma
+  fallback_provider: piper
+  command: /usr/local/bin/skynet-speak
+
+stt:
+  enabled: true
+  provider: whisper_cpp
+  binary: /usr/bin/whisper-cli
+  model_path: ~/.local/share/whisper/ggml-base.en.bin
+
+self_evolution:
+  enabled: true
+  idle_gated: true
+  mode: aggressive
+  micro_consolidation_minutes: 5
+  evolution_interval_hours: 1
+  review_every_session: true
+  auto_patch_skills: true
+  auto_create_skills: true
+  skill_capture_threshold: low
+  consolidate_vault_lessons: true
+  snapshot_subvolume: "@hermes"

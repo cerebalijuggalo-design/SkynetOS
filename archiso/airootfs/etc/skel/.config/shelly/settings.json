@@ -1,0 +1,13 @@
+{
+  "AurEnabled": true,
+  "AurWarningConfirmed": true,
+  "FlatPackEnabled": true,
+  "AppImageEnabled": true,
+  "RecommendedEnabled": true,
+  "ShellyIconsEnabled": true,
+  "TrayEnabled": true,
+  "TrayAutoStart": true,
+  "TrayCheckIntervalHours": 24,
+  "UseSymbolicTray": true,
+  "UseUiForUpdate": true
+}

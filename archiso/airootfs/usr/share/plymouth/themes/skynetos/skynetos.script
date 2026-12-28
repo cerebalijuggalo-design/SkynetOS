@@ -1,0 +1,90 @@
+# SkynetOS Plymouth Boot Splash (aligned cleanly below SKYNETOS steel plate)
+Window.SetBackgroundTopColor(0.004, 0.004, 0.004);
+Window.SetBackgroundBottomColor(0.004, 0.004, 0.004);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+
+# 1. Fullscreen SkynetOS Neural Net background
+bg_image = Image("background.png");
+scaled_bg = bg_image.Scale(screen_w, screen_h);
+bg_sprite = Sprite(scaled_bg);
+bg_sprite.SetX(0);
+bg_sprite.SetY(0);
+bg_sprite.SetZ(-100);
+
+# 2. Compact crimson HUD progress bar cleanly below the steel plate (~88% height)
+bar_bg_img = Image("bar_bg.png");
+bar_fill_img = Image("bar_fill.png");
+bar_x = Math.Int((screen_w - bar_bg_img.GetWidth()) / 2);
+bar_y = Math.Int(screen_h * 0.89);
+
+bar_bg_sprite = Sprite(bar_bg_img);
+bar_bg_sprite.SetX(bar_x);
+bar_bg_sprite.SetY(bar_y);
+bar_bg_sprite.SetZ(15);
+
+bar_fill_sprite = Sprite();
+bar_fill_sprite.SetX(bar_x + 4);
+bar_fill_sprite.SetY(bar_y + 4);
+bar_fill_sprite.SetZ(16);
+
+# 3. Rotating crimson targeting reticle tucked neatly to the left of the progress bar
+for (i = 0; i < 12; i++) {
+    if (i < 10)
+        fname = "reticle_0" + i + ".png";
+    else
+        fname = "reticle_" + i + ".png";
+    reticle_frames[i] = Image(fname).Scale(32, 32);
+}
+reticle_sprite = Sprite(reticle_frames[0]);
+reticle_sprite.SetX(bar_x - 44);
+reticle_sprite.SetY(bar_y - 9);
+reticle_sprite.SetZ(20);
+
+max_fill_w = bar_fill_img.GetWidth();
+fill_h = bar_fill_img.GetHeight();
+current_progress = 0.08;
+tick = 0;
+
+fun update_bar(p) {
+    if (p < 0.04) p = 0.04;
+    if (p > 1.0) p = 1.0;
+    w = Math.Int(max_fill_w * p);
+    if (w < 8) w = 8;
+    bar_fill_sprite.SetImage(bar_fill_img.Scale(w, fill_h));
+}
+update_bar(current_progress);
+
+fun refresh_cb() {
+    tick++;
+    frame_idx = Math.Int(tick / 3) % 12;
+    reticle_sprite.SetImage(reticle_frames[frame_idx]);
+    if (current_progress < 0.90 && (tick % 12) == 0) {
+        current_progress = current_progress + 0.004;
+        update_bar(current_progress);
+    }
+}
+Plymouth.SetRefreshFunction(refresh_cb);
+
+fun boot_progress_cb(duration, progress) {
+    if (progress > current_progress) {
+        current_progress = progress;
+        update_bar(current_progress);
+    }
+}
+Plymouth.SetBootProgressFunction(boot_progress_cb);
+
+prompt_sprite = Sprite();
+prompt_sprite.SetZ(25);
+fun password_cb(prompt, bullets) {
+    bullet_str = "";
+    for (i = 0; i < bullets; i++) {
+        bullet_str = bullet_str + "*";
+    }
+    p_img = Image.Text(prompt + " " + bullet_str, 0.894, 0.902, 0.910, 1.0, "Monospace 11");
+    prompt_sprite.SetImage(p_img);
+    prompt_sprite.SetX(Math.Int((screen_w - p_img.GetWidth()) / 2));
+    prompt_sprite.SetY(bar_y + 24);
+}
+Plymouth.SetDisplayPasswordFunction(password_cb);

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+STATE="${XDG_RUNTIME_DIR:-/tmp}/skynet-battle-mode"
+if [[ -f "${STATE}" ]]; then
+  rm -f "${STATE}"
+  systemctl --user start syncthing.service 2>/dev/null || true
+  command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl set balanced 2>/dev/null || true
+  command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Battle Mode OFF" "Balanced profile & background sync restored." || true
+  [[ -f /usr/share/sounds/skynetos/battle-off.wav ]] && pw-play /usr/share/sounds/skynetos/battle-off.wav 2>/dev/null &
+else
+  touch "${STATE}"
+  systemctl --user stop syncthing.service 2>/dev/null || true
+  if command -v ollama >/dev/null 2>&1; then
+    for m in $(ollama ps 2>/dev/null | awk 'NR>1 {print $1}'); do
+      ollama stop "${m}" >/dev/null 2>&1 || true
+    done
+  fi
+  command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl set performance 2>/dev/null || true
+  command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Battle Mode ON" "VRAM cleared, Syncthing paused, Performance active." || true
+  [[ -f /usr/share/sounds/skynetos/battle-on.wav ]] && pw-play /usr/share/sounds/skynetos/battle-on.wav 2>/dev/null &
+fi

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Quake-Style Dropdown Terminal (Mod+grave)
+if pgrep -f 'kitty --class skynet-quake' >/dev/null 2>&1; then
+  pkill -f 'kitty --class skynet-quake' || true
+else
+  kitty --class skynet-quake --title "Skynet Quake Terminal" -o initial_window_width=1100 -o initial_window_height=520 -o remember_window_size=no &
+fi

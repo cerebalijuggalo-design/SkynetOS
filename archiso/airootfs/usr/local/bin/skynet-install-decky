@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS One-Click Decky Loader Installer (Official SteamDeckHomebrew Release)
+echo "==> Preparing Steam CEF remote debugging for Decky Loader..."
+STEAM_DIR="${HOME}/.local/share/Steam"
+mkdir -p "${STEAM_DIR}"
+touch "${STEAM_DIR}/.cef-enable-remote-debugging"
+
+echo "==> Running official SteamDeckHomebrew Decky Loader installer..."
+curl -fL "https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh" | sh
+
+echo ""
+echo "==> Decky Loader installed!"
+echo "    Launch Steam in Big Picture Mode (steam -gamepadui) and press Ctrl+2 (or Guide + A) to open Decky."

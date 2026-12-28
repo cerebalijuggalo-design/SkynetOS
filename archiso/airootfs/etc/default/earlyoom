@@ -1,0 +1,2 @@
+# SkynetOS EarlyOOM — protect desktop compositor & games; prefer evicting runaway web tabs/ollama
+EARLYOOM_ARGS="-r 3600 -m 5 -s 5 --avoid '^(umbriel|noctalia|steam|gamescope|kitty|systemd)$' --prefer '^(Web Content|chromium|electron|ollama)$'"

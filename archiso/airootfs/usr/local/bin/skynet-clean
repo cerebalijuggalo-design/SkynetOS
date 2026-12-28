@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — Safe Orphan & Cache Maintenance"
+echo "================================================================"
+
+BEFORE_KB="$(df --output=avail / | tail -n 1 | tr -dc '0-9')"
+
+echo "==> Checking for orphaned Pacman packages..."
+ORPHANS="$(pacman -Qdtq 2>/dev/null || true)"
+if [[ -n "${ORPHANS}" ]]; then
+  echo "Removing orphans: ${ORPHANS}"
+  sudo pacman -Rns --noconfirm ${ORPHANS} || true
+else
+  echo "  [OK] No orphaned packages."
+fi
+
+echo "==> Pruning Pacman package cache (keeping latest 2 versions)..."
+command -v paccache >/dev/null 2>&1 && sudo paccache -rk2 || true
+
+echo "==> Vacuuming systemd journal logs (keeping last 7 days / 200M)..."
+sudo journalctl --vacuum-time=7d --vacuum-size=200M || true
+
+if command -v flatpak >/dev/null 2>&1; then
+  echo "==> Removing unused Flatpak runtimes..."
+  flatpak uninstall --unused -y || true
+fi
+
+if [[ -x /usr/local/bin/skynet-clean-shaders ]]; then
+  echo "==> Cleaning stale Steam/Mesa shader caches..."
+  /usr/local/bin/skynet-clean-shaders || true
+fi
+
+AFTER_KB="$(df --output=avail / | tail -n 1 | tr -dc '0-9')"
+FREED_MB="$(( (AFTER_KB - BEFORE_KB) / 1024 ))"
+[[ "${FREED_MB}" -lt 0 ]] && FREED_MB=0
+
+echo ""
+echo "==> Maintenance complete! Reclaimed ~${FREED_MB} MB."
+command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skynet Cleaner" "Maintenance complete (~${FREED_MB} MB reclaimed)." >/dev/null 2>&1 || true
+read -rp "Press Enter to close..." _

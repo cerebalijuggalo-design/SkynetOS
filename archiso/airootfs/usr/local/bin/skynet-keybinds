@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+kitty --class skynet-floating --title "SkynetOS Keybind Cheat Sheet" -e bash -lc '
+cat << "EOF"
+================================================================
+  SKYNETOS — KEYBIND & QUICK SHORTCUT CHEAT SHEET
+================================================================
+
+  AI & VOICE
+    Mod + A               Skynet AI Agent Hub (Ollama / Claude / Gemini / Crash)
+    Mod + V               Push-to-Talk Local Whisper Dictation (types into app)
+    Mod + Shift + V       Continuous Voice-to-AI Chat (local Whisper + Ollama + TTS)
+    Mod + Shift + A       Screen-Context Vision AI (region screenshot -> Ollama)
+    ?? <task>             (In Fish) Generate & confirm shell command via local AI
+
+  GAMING & PERFORMANCE
+    Mod + F12             Toggle Battle Mode (max performance / quiet notifications)
+    eac-boot              One-time reboot into signed EAC kernel (systemd-boot)
+    skynet-hdr-launch     Auto-native Gamescope HDR + VRR wrapper
+    skynet-install-decky  Install / update Steam Decky Loader
+
+  DESKTOP & SYSTEM
+    Mod                   Noctalia Application Launcher
+    Mod + `               Quake-Style Dropdown Kitty Terminal
+    Mod + E               File Manager (Luciole)
+    Mod + Shift + C       Noctalia Control Center (Settings & Quick Toggles)
+    Mod + Shift + W       Wallhaven Wallpaper Browser
+    Mod + Shift + N       Toggle Night-Light (4200K warm filter)
+    Mod + Shift + Escape  Skynet btop System Monitor
+    Mod + F1  /  Mod + /  Show this Keybind Cheat Sheet
+
+================================================================
+EOF
+echo "Press any key to close..."
+read -rsn1 _
+'

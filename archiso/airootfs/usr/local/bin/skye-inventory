@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""skye-inventory — Autonomous Self, LAN Network & Household Vault Discovery for Skye Net.
+
+Regularly inventories:
+  1. Self-system state (OS, kernel, CPU/GPU/RAM, NVMe/Btrfs storage, mounts, services, ports)
+  2. Local LAN devices & mDNS services (RFC1918 only via ip neigh, avahi-browse, nmap -sn)
+  3. Local knowledge catalog (~/Documents, ~/Notes, /mnt/Share top-level map)
+  4. Interactive / agent-driven People, Animals/Pets & Household Reference vault entries
+
+Only writes to skye-vault when state changes (hash-deduplicated) to keep the vault clean.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import ipaddress
+import json
+import os
+import platform
+import pwd
+import re
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+STATE_PATH = Path("/var/lib/skynetos/inventory-state.json")
+
+
+def run_cmd(cmd: list[str], timeout: int = 25) -> str:
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        return (res.stdout or "").strip()
+    except Exception:
+        return ""
+
+
+def get_primary_user() -> tuple[str, Path]:
+    if os.geteuid() != 0:
+        u = pwd.getpwuid(os.geteuid())
+        return u.pw_name, Path(u.pw_dir)
+    for entry in pwd.getpwall():
+        if 1000 <= entry.pw_uid < 60000 and entry.pw_name not in ("nobody", "liveuser"):
+            return entry.pw_name, Path(entry.pw_dir)
+    return "root", Path("/root")
+
+
+def load_state() -> dict:
+    p = STATE_PATH if os.geteuid() == 0 else Path.home() / ".local/state/skynetos/inventory-state.json"
+    if p.is_file():
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+
+def save_state(state: dict) -> None:
+    p = STATE_PATH if os.geteuid() == 0 else Path.home() / ".local/state/skynetos/inventory-state.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+
+def vault_store(category: str, title: str, content: str, tags: str, source: str = "skye-inventory") -> None:
+    if not shutil.which("skye-vault"):
+        return
+    user, home = get_primary_user()
+    cmd = [
+        "skye-vault",
+        "remember",
+        "--category",
+        category,
+        "--title",
+        title,
+        "--content",
+        content,
+        "--tags",
+        tags,
+        "--source",
+        source,
+    ]
+    if os.geteuid() == 0 and user != "root":
+        subprocess.run(
+            ["runuser", "-u", user, "--", *cmd],
+            env={"HOME": str(home), "PATH": "/usr/local/bin:/usr/bin:/bin"},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    else:
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def hash_obj(obj) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def inventory_self(state: dict, force: bool = False) -> bool:
+    cpu = run_cmd(["bash", "-c", "awk -F': ' '/model name/{print $2; exit}' /proc/cpuinfo"])
+    gpu = run_cmd(["bash", "-c", "lspci -mm | awk -F'\"' '/VGA|3D/{print $6; exit}'"])
+    ram = run_cmd(["bash", "-c", "awk '/MemTotal/{printf \"%.1f GB\", $2/1048576}' /proc/meminfo"])
+    disks = run_cmd(["df", "-hT", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs"])
+    failed = run_cmd(["systemctl", "--failed", "--no-legend", "--plain"])
+    pkg_count = run_cmd(["bash", "-c", "pacman -Q 2>/dev/null | wc -l"])
+    ports = run_cmd(["ss", "-tulnH"])
+
+    snapshot = {
+        "hostname": platform.node(),
+        "kernel": platform.release(),
+        "cpu": cpu,
+        "gpu": gpu,
+        "ram": ram,
+        "packages": pkg_count,
+        "disks": disks,
+        "failed_units": failed or "none",
+        "listening_ports_count": len([l for l in ports.splitlines() if l.strip()]),
+    }
+    digest = hash_obj(snapshot)
+    if not force and state.get("self_hash") == digest:
+        return False
+
+    summary = (
+        f"Host: {snapshot['hostname']} | Kernel: {snapshot['kernel']}\n"
+        f"CPU: {cpu} | GPU: {gpu} | RAM: {ram} | Packages: {pkg_count}\n"
+        f"Failed units: {snapshot['failed_units']} | Listening ports: {snapshot['listening_ports_count']}\n"
+        f"Storage:\n{disks}"
+    )
+    vault_store("self_inventory", f"System Inventory — {snapshot['hostname']}", summary, "self,hardware,storage,system")
+    state["self_hash"] = digest
+    state["self_updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return True
+
+
+def detect_lan_subnets() -> list[str]:
+    out = run_cmd(["ip", "-o", "-4", "addr", "show", "scope", "global"])
+    subnets: list[str] = []
+    for line in out.splitlines():
+        m = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+/\d+)", line)
+        if not m:
+            continue
+        try:
+            iface = ipaddress.IPv4Interface(m.group(1))
+            if not iface.ip.is_private:
+                continue
+            net = iface.network
+            # Cap scan scope to /24 for fast, polite LAN discovery
+            if net.prefixlen < 24:
+                net = ipaddress.IPv4Network(f"{iface.ip}/24", strict=False)
+            cidr = str(net)
+            if cidr not in subnets:
+                subnets.append(cidr)
+        except Exception:
+            continue
+    return subnets
+
+
+def inventory_network(state: dict, force: bool = False) -> bool:
+    subnets = detect_lan_subnets()
+    if not subnets:
+        return False
+
+    hosts: dict[str, dict] = {}
+
+    # 1. ARP/NDP neighbor cache
+    neigh = run_cmd(["ip", "-4", "neigh", "show"])
+    for line in neigh.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[3] == "lladdr":
+            ip, mac = parts[0], parts[4].upper()
+            hosts.setdefault(ip, {"ip": ip, "mac": mac, "vendor": "", "hostname": "", "services": []})
+
+    # 2. Fast LAN ping sweep with nmap (RFC1918 only)
+    if shutil.which("nmap"):
+        for cidr in subnets:
+            out = run_cmd(["nmap", "-sn", "-T4", cidr], timeout=45)
+            cur_ip = ""
+            for line in out.splitlines():
+                m_rep = re.match(r"Nmap scan report for (?:(.+?)\s+\()?(\d+\.\d+\.\d+\.\d+)\)?", line)
+                if m_rep:
+                    hname = (m_rep.group(1) or "").strip()
+                    cur_ip = m_rep.group(2)
+                    entry = hosts.setdefault(cur_ip, {"ip": cur_ip, "mac": "", "vendor": "", "hostname": "", "services": []})
+                    if hname and not entry["hostname"]:
+                        entry["hostname"] = hname
+                m_mac = re.match(r"MAC Address:\s+([0-9A-Fa-f:]+)\s*\((.*?)\)", line)
+                if m_mac and cur_ip:
+                    hosts[cur_ip]["mac"] = m_mac.group(1).upper()
+                    hosts[cur_ip]["vendor"] = m_mac.group(2).strip()
+
+    # 3. mDNS / Avahi local service discovery
+    if shutil.which("avahi-browse"):
+        avahi = run_cmd(["avahi-browse", "-atpr"], timeout=12)
+        for line in avahi.splitlines():
+            if not line.startswith("="):
+                continue
+            cols = line.split(";")
+            if len(cols) >= 9:
+                svc_name, svc_type, host_fqdn, ip = cols[3], cols[4], cols[6], cols[7]
+                if not re.match(r"^\d+\.\d+\.\d+\.\d+$", ip):
+                    continue
+                entry = hosts.setdefault(ip, {"ip": ip, "mac": "", "vendor": "", "hostname": "", "services": []})
+                if host_fqdn and not entry["hostname"]:
+                    entry["hostname"] = host_fqdn
+                svc_label = f"{svc_name} ({svc_type})"
+                if svc_label not in entry["services"]:
+                    entry["services"].append(svc_label)
+
+    # Sort deterministically for hash comparison
+    ordered = [hosts[k] for k in sorted(hosts, key=lambda x: tuple(int(p) for p in x.split(".")))]
+    for item in ordered:
+        item["services"].sort()
+
+    digest = hash_obj({"subnets": subnets, "hosts": ordered})
+    if not force and state.get("network_hash") == digest:
+        return False
+
+    lines = [f"Subnets: {', '.join(subnets)} | Active LAN devices: {len(ordered)}"]
+    for h in ordered:
+        svcs = f" | Services: {', '.join(h['services'][:6])}" if h["services"] else ""
+        vend = f" ({h['vendor']})" if h["vendor"] else ""
+        hname = f" [{h['hostname']}]" if h["hostname"] else ""
+        mac = f" MAC={h['mac']}" if h["mac"] else ""
+        lines.append(f"- {h['ip']}{hname}{mac}{vend}{svcs}")
+
+    vault_store(
+        "network_inventory",
+        f"LAN Device & Service Map ({', '.join(subnets)})",
+        "\n".join(lines),
+        "network,lan,devices,mdns,inventory",
+    )
+    state["network_hash"] = digest
+    state["network_updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return True
+
+
+def inventory_local_knowledge(state: dict, force: bool = False) -> bool:
+    _, home = get_primary_user()
+    roots = [home / "Documents", home / "Notes", Path("/mnt/Share")]
+    catalog: dict[str, list[str]] = {}
+
+    for r in roots:
+        if not r.is_dir():
+            continue
+        try:
+            entries = sorted(p.name + ("/" if p.is_dir() else "") for p in r.iterdir() if not p.name.startswith("."))[:60]
+            if entries:
+                catalog[str(r)] = entries
+        except Exception:
+            continue
+
+    if not catalog:
+        return False
+
+    digest = hash_obj(catalog)
+    if not force and state.get("catalog_hash") == digest:
+        return False
+
+    lines = ["Local & LAN knowledge index (top-level directories & files):"]
+    for path_str, items in catalog.items():
+        lines.append(f"\n[{path_str}] ({len(items)} items)")
+        lines.append("  " + ", ".join(items))
+
+    vault_store(
+        "reference",
+        "Local & NAS Knowledge Directory Index",
+        "\n".join(lines),
+        "files,documents,nas,discovery,reference",
+    )
+    state["catalog_hash"] = digest
+    state["catalog_updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return True
+
+
+def main() -> int:
+    if Path("/run/archiso").is_dir():
+        return 0
+
+    parser = argparse.ArgumentParser(
+        prog="skye-inventory",
+        description="Skye Net autonomous self, LAN network & household vault discovery",
+    )
+    parser.add_argument("--self", dest="do_self", action="store_true", help="Run self-system inventory only")
+    parser.add_argument("--network", dest="do_net", action="store_true", help="Run LAN network discovery only")
+    parser.add_argument("--discover", dest="do_cat", action="store_true", help="Run local/NAS directory discovery only")
+    parser.add_argument("--force", action="store_true", help="Write to vault even if unchanged")
+    parser.add_argument("--add-person", nargs=2, metavar=("NAME", "DETAILS"), help="Record a person in skye-vault (category=people)")
+    parser.add_argument("--add-animal", nargs=2, metavar=("NAME", "DETAILS"), help="Record a pet/animal in skye-vault (category=animals)")
+    parser.add_argument("--add-note", nargs=2, metavar=("TITLE", "DETAILS"), help="Record household/reference info in skye-vault")
+    args = parser.parse_args()
+
+    if args.add_person:
+        vault_store("people", args.add_person[0], args.add_person[1], "people,household,contact", source="user")
+        print(f"Saved person '{args.add_person[0]}' to skye-vault.")
+        return 0
+    if args.add_animal:
+        vault_store("animals", args.add_animal[0], args.add_animal[1], "animals,pets,household", source="user")
+        print(f"Saved animal '{args.add_animal[0]}' to skye-vault.")
+        return 0
+    if args.add_note:
+        vault_store("reference", args.add_note[0], args.add_note[1], "reference,household,notes", source="user")
+        print(f"Saved note '{args.add_note[0]}' to skye-vault.")
+        return 0
+
+    run_all = not (args.do_self or args.do_net or args.do_cat)
+    state = load_state()
+    changed = False
+
+    if run_all or args.do_self:
+        changed |= inventory_self(state, force=args.force)
+    if run_all or args.do_net:
+        changed |= inventory_network(state, force=args.force)
+    if run_all or args.do_cat:
+        changed |= inventory_local_knowledge(state, force=args.force)
+
+    save_state(state)
+    print("skye-inventory: vault updated." if changed else "skye-inventory: no changes detected.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

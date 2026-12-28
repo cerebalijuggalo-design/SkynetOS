@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Skynet AI Agent Hub
+GenericName=AI Coding & System Assistant
+Comment=Launch local Ollama, Claude Code, Gemini CLI, OpenCode, or crash diagnostics
+Exec=kitty -e /usr/local/bin/skynet-agent
+Icon=utilities-terminal
+Terminal=false
+Categories=Development;System;
+Keywords=ai;agent;ollama;claude;gemini;codex;opencode;crash;skynet;

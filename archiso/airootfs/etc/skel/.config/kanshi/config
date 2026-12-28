@@ -1,0 +1,4 @@
+# SkynetOS per-display HDR/VRR auto-profiles (customize outputs via wlr-randr)
+profile default {
+    output * enable
+}

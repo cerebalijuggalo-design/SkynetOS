@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+DEST="/usr/share/optiscaler"
+sudo mkdir -p "${DEST}"
+URL="$(curl -fsSL https://api.github.com/repos/optiscaler/OptiScaler/releases/latest | grep -oE 'https://[^"]+\.7z|https://[^"]+\.zip' | head -n 1 || true)"
+if [[ -z "${URL}" ]]; then
+  echo "Could not resolve latest OptiScaler release URL." >&2
+  exit 1
+fi
+TMP="$(mktemp -d)"
+trap 'rm -rf "${TMP}"' EXIT
+curl -fL "${URL}" -o "${TMP}/optiscaler.pkg"
+bsdtar -xf "${TMP}/optiscaler.pkg" -C "${TMP}"
+sudo cp -af "${TMP}"/* "${DEST}/"
+echo "OptiScaler updated in ${DEST}."

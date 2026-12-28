@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CFG="${HOME}/.hermes/config.yaml"
+echo "================================================================"
+echo "  SkynetOS 1.0.0 — Local AI & Hermes Status"
+echo "================================================================"
+echo "Ollama:      $(systemctl is-active ollama.service 2>/dev/null || echo inactive)"
+echo "Kokoro TTS:  $(systemctl is-active kokoro-tts.service 2>/dev/null || echo inactive) (127.0.0.1:8880)"
+echo "Whisper STT: $([[ -f "${HOME}/.local/share/whisper/ggml-base.en.bin" ]] && echo ready || echo 'not downloaded (run sudo skynet-bootstrap-ai)')"
+echo "Inventory:   $(systemctl is-active skye-inventory.timer 2>/dev/null || echo inactive)"
+echo "Provider:    $(grep -E '^provider:' "${CFG}" 2>/dev/null | awk '{print $2}' || echo ollama)"
+echo ""
+if command -v ollama >/dev/null 2>&1; then
+  echo "Loaded / Installed Ollama Models:"
+  ollama list 2>/dev/null | head -n 10 || true
+fi
+echo ""
+
+CHOICE="$(gum choose --header "AI Quick Actions" \
+  "Switch Hermes -> Local Ollama (100% offline)" \
+  "Switch Hermes -> Cloud Provider (OpenRouter / Anthropic / OpenAI / Gemini)" \
+  "Run Hermes Plugin Doctor" \
+  "Run Vault & LAN Inventory Now" \
+  "Index Local Notes & Documents" \
+  "Configure Phone Messaging Gateway" \
+  "Close")"
+
+case "${CHOICE}" in
+  "Switch Hermes -> Local Ollama (100% offline)")
+    sed -i 's|^provider:.*|provider: ollama|; s|^base_url:.*|base_url: http://127.0.0.1:11434/v1|' "${CFG}"
+    echo "Hermes switched to 100% Local Ollama."
+    ;;
+  "Switch Hermes -> Cloud Provider (OpenRouter / Anthropic / OpenAI / Gemini)")
+    PROV="$(gum choose openrouter anthropic openai gemini)"
+    sed -i "s|^provider:.*|provider: ${PROV}|" "${CFG}"
+    echo "Hermes provider set to ${PROV}. Export your API key in ~/.config/fish/config.fish or Hermes auth."
+    ;;
+  "Run Hermes Plugin Doctor")
+    hermes plugins doctor || true
+    ;;
+  "Run Vault & LAN Inventory Now")
+    /usr/local/bin/skye-inventory
+    ;;
+  "Index Local Notes & Documents")
+    /usr/local/bin/skye-vault-index
+    ;;
+  "Configure Phone Messaging Gateway")
+    exec /usr/local/bin/skynet-hermes-gateway
+    ;;
+  *)
+    exit 0
+    ;;
+esac
+read -rp "Press Enter to close..." _

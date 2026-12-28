@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Optional Local Wake-Word Daemon ("Hey Skye" / "Hey Skynet")
+# Toggled on/off from the SkynetOS Control Center (AI & Voice tab)
+CFG="${HOME}/.config/skynetos-control.json"
+MODEL="${HOME}/.local/share/whisper/ggml-base.en.bin"
+CHUNK="/tmp/skynet-wake-${UID}.wav"
+
+is_enabled() {
+  [[ -f "${CFG}" ]] || return 1
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get("wake_word", False) else 1)' "${CFG}" 2>/dev/null
+}
+
+has_microphone() {
+  if command -v pactl >/dev/null 2>&1; then
+    pactl list short sources 2>/dev/null | grep -vq '\.monitor' && return 0
+  fi
+  return 1
+}
+
+while true; do
+  if ! is_enabled || [[ ! -f "${MODEL}" ]] || ! has_microphone; then
+    sleep 4
+    continue
+  fi
+  if [[ -f "/tmp/skynet-voice-ai-${UID}.pid" ]]; then
+    sleep 2
+    continue
+  fi
+  timeout 2.5 pw-record --rate 16000 --channels 1 --format s16 "${CHUNK}" >/dev/null 2>&1 || true
+  if [[ -s "${CHUNK}" ]]; then
+    HEARD="$(whisper-cli -m "${MODEL}" -f "${CHUNK}" --no-timestamps -t 2 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+    rm -f "${CHUNK}"
+    if grep -qE '(hey skye|skye net|hey skynet|skynet)' <<< "${HEARD}"; then
+      command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skye Net" "Online — listening..." >/dev/null 2>&1 || true
+      /usr/local/bin/skynet-voice-ai --interactive || true
+      sleep 3
+    fi
+  fi
+done

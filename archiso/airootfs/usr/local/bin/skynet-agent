@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — AI Agent Hub (System Context: /etc/skynetos/AGENTS.md)"
+echo "================================================================"
+echo ""
+echo "Select an AI agent to launch:"
+echo "  1) Hermes Agent (SkynetOS Native + Voice TTS)"
+echo "  2) Local Ollama Chat (offline GPU-accelerated)"
+echo "  3) OpenCode (open-source terminal coding agent)"
+echo "  4) Claude Code (Anthropic CLI)"
+echo "  5) Gemini CLI (Google CLI)"
+echo "  6) Codex CLI (OpenAI CLI)"
+echo "  7) Diagnose Latest System/Game Crash (skynet-diagnose-crash)"
+echo ""
+read -rp "Choice [1-7]: " choice
+
+case "${choice}" in
+  1)
+    if ! command -v hermes >/dev/null 2>&1; then
+      echo "Hermes is not installed yet. Run: sudo skynet-bootstrap-ai"
+      read -rp "Press Enter to close..." _
+      exit 0
+    fi
+    exec hermes
+    ;;
+  2)
+    if ! command -v ollama >/dev/null 2>&1; then
+      echo "Ollama not found. Run 'sudo skynet-bootstrap-ai' to set up local AI."
+      read -rp "Press Enter to close..." _
+      exit 1
+    fi
+    MODEL="$(ollama list 2>/dev/null | awk 'NR==2{print $1}')"
+    if [[ -z "${MODEL}" ]]; then
+      echo "No local Ollama models downloaded yet. Run 'sudo skynet-bootstrap-ai' first."
+      read -rp "Press Enter to close..." _
+      exit 0
+    fi
+    exec ollama run "${MODEL}"
+    ;;
+  3)
+    command -v opencode >/dev/null 2>&1 || { echo "Install via: curl -fsSL https://opencode.ai/install | bash"; read -rp "Press Enter..." _; exit 0; }
+    exec opencode
+    ;;
+  4)
+    command -v claude >/dev/null 2>&1 || { echo "Install via: npm install -g @anthropic-ai/claude-code"; read -rp "Press Enter..." _; exit 0; }
+    exec claude
+    ;;
+  5)
+    command -v gemini >/dev/null 2>&1 || { echo "Install via: npm install -g @google/gemini-cli"; read -rp "Press Enter..." _; exit 0; }
+    exec gemini
+    ;;
+  6)
+    command -v codex >/dev/null 2>&1 || { echo "Install via: npm install -g @openai/codex"; read -rp "Press Enter..." _; exit 0; }
+    exec codex
+    ;;
+  7)
+    exec /usr/local/bin/skynet-diagnose-crash
+    ;;
+  *)
+    echo "Cancelled."
+    ;;
+esac

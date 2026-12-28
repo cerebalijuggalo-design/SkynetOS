@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Status Pill helper (EAC kernel + Battle Mode indicator for bar & login alerts)
+KERNEL="$(uname -r)"
+IS_EAC=0
+[[ "${KERNEL}" == *eac* ]] && IS_EAC=1
+
+BATTLE=0
+[[ -f "/tmp/skynet-battle-mode-${UID}" ]] && BATTLE=1
+
+if [[ "${1:-}" == "--notify-login" ]]; then
+  if [[ "${IS_EAC}" -eq 1 ]] && command -v noctalia >/dev/null 2>&1; then
+    noctalia msg notification-show "EAC Kernel Active" "Booted into linux-cachyos-eac (Secure Boot). Reboot normally when done to return to Limine." >/dev/null 2>&1 || true
+  fi
+  exit 0
+fi
+
+if [[ "${1:-}" == "--json" ]]; then
+  printf '{"eac": %s, "battle_mode": %s, "kernel": "%s"}\n' \
+    "$([[ ${IS_EAC} -eq 1 ]] && echo true || echo false)" \
+    "$([[ ${BATTLE} -eq 1 ]] && echo true || echo false)" \
+    "${KERNEL}"
+  exit 0
+fi
+
+PILLS=()
+[[ "${IS_EAC}" -eq 1 ]] && PILLS+=("EAC-MODE")
+[[ "${BATTLE}" -eq 1 ]] && PILLS+=("BATTLE")
+if [[ ${#PILLS[@]} -gt 0 ]]; then
+  printf '[%s]\n' "$(IFS=' | '; echo "${PILLS[*]}")"
+fi

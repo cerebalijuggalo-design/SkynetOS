@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ask Skye Net (AI File Action)
+Comment=Summarize, diagnose, or index a file into skye-vault
+Exec=kitty --class skynet-floating -e /usr/local/bin/skynet-ai-file %f
+Icon=utilities-terminal
+Terminal=false
+MimeType=text/plain;text/markdown;application/json;application/toml;text/x-log;
+NoDisplay=false
+Categories=Utility;

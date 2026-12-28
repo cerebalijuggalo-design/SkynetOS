@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "==> Checking latest GE-Proton release on GitHub..."
+JSON="$(curl -fsSL https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest)"
+TAG="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["tag_name"])' <<< "${JSON}")"
+URL="$(python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); print(next(a["browser_download_url"] for a in d["assets"] if a["name"].endswith(".tar.gz")))' <<< "${JSON}")"
+
+STEAM_COMPAT="${HOME}/.steam/root/compatibilitytools.d"
+mkdir -p "${STEAM_COMPAT}"
+
+if [[ -d "${STEAM_COMPAT}/${TAG}" ]]; then
+  echo "==> Already up to date: ${TAG} is installed in ${STEAM_COMPAT}"
+  exit 0
+fi
+
+TMP_TAR="/tmp/${TAG}.tar.gz"
+echo "==> Downloading ${TAG}..."
+curl -fL "${URL}" -o "${TMP_TAR}"
+echo "==> Extracting into ${STEAM_COMPAT}..."
+tar -xzf "${TMP_TAR}" -C "${STEAM_COMPAT}"
+rm -f "${TMP_TAR}"
+
+if [[ -d "${HOME}/.config/heroic/tools/proton" ]]; then
+  ln -sfn "${STEAM_COMPAT}/${TAG}" "${HOME}/.config/heroic/tools/proton/${TAG}" || true
+fi
+
+echo "==> Installed ${TAG} successfully! Restart Steam/Heroic to select it."
+command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skynet Proton Updater" "Installed ${TAG} for Steam & Heroic." >/dev/null 2>&1 || true

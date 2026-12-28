@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS EasyEffects Audio Preset Switcher
+PRESET="${1:-Skynet-Studio-Flat}"
+if command -v easyeffects >/dev/null 2>&1; then
+  easyeffects -l "${PRESET}" >/dev/null 2>&1 || true
+  command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skynet Audio EQ" "Loaded preset: ${PRESET}" >/dev/null 2>&1 || true
+fi

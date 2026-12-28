@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Remove linux-cachyos-eac entries from Limine configs and refresh Secure Boot hash."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+LIMINE_PATHS = [
+    Path("/boot/limine.conf"),
+    Path("/boot/limine/limine.conf"),
+    Path("/boot/efi/limine.conf"),
+    Path("/efi/limine.conf"),
+]
+
+EAC_RE = re.compile(r"(linux-cachyos-eac|cachyos-eac)", re.IGNORECASE)
+
+
+def strip_eac_entries(content: str) -> tuple[str, bool]:
+    """Strip any Limine menu entry block referencing linux-cachyos-eac."""
+    lines = content.splitlines(keepends=True)
+    out: list[str] = []
+    changed = False
+
+    i = 0
+    n = len(lines)
+    while i < n:
+        line = lines[i]
+        stripped = line.lstrip()
+        # Limine entry headers start with one or more '/' (e.g., /SkynetOS, //linux-cachyos-eac)
+        if stripped.startswith("/") and not stripped.startswith("/*"):
+            block = [line]
+            i += 1
+            while i < n:
+                nxt = lines[i]
+                nxt_stripped = nxt.lstrip()
+                if nxt_stripped.startswith("/") and not nxt_stripped.startswith("/*"):
+                    break
+                block.append(nxt)
+                i += 1
+            block_text = "".join(block)
+            if EAC_RE.search(block_text):
+                changed = True
+                continue
+            out.extend(block)
+        else:
+            out.append(line)
+            i += 1
+
+    new_content = "".join(out)
+    # Collapse excess blank lines created by stripped blocks
+    new_content = re.sub(r"\n{3,}", "\n\n", new_content)
+    return new_content, changed
+
+
+def secure_boot_enrolled() -> bool:
+    if not shutil.which("sbctl"):
+        return False
+    try:
+        res = subprocess.run(
+            ["sbctl", "status"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        txt = (res.stdout + "\n" + res.stderr).lower()
+        return "installed:\t✓" in txt or "installed: ✓" in txt or "setup mode:\t✗ disabled" in txt
+    except Exception:
+        return False
+
+
+def main() -> int:
+    any_changed = False
+    for cfg in LIMINE_PATHS:
+        if not cfg.is_file():
+            continue
+        original = cfg.read_text(encoding="utf-8", errors="ignore")
+        updated, changed = strip_eac_entries(original)
+        if changed:
+            cfg.write_text(updated, encoding="utf-8")
+            print(f"==> Hidden linux-cachyos-eac from {cfg}")
+            any_changed = True
+
+    if any_changed and shutil.which("limine-enroll-config") and secure_boot_enrolled():
+        print("==> Re-enrolling Limine config hash for Secure Boot...")
+        subprocess.run(["limine-enroll-config"], check=False)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

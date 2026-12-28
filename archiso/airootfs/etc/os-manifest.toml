@@ -1,0 +1,80 @@
+[os]
+name = "SkynetOS"
+codename = "Targeting Matrix"
+base = "Arch Linux + CachyOS"
+default_theme = "skynet-matrix"
+default_wallpaper = "/usr/share/backgrounds/skynetos/default.jpg"
+regulatory_domain = "US"
+
+[theme.skynet_matrix]
+void_canvas = "#010101"
+ash_surface = "#090A0A"
+storm_slate = "#111212"
+reticle_crimson = "#48201F"
+targeting_red = "#B93937"
+hud_text = "#E4E6E8"
+muted_text = "#7D8285"
+info = "#687A8A"
+warn = "#C88A3B"
+ok = "#4E8B63"
+
+[kernels]
+primary = "linux-cachyos-rc"
+default_scheduler = "bore"
+gaming_scheduler = "scx_lavd"
+
+[desktop]
+compositor = "umbriel"
+xwayland_mode = "native-ondemand"
+xwayland_satellite = false
+shell = "noctalia-shell"
+greeter = "noctalia-greeter"
+numlock_default = true
+
+[storage]
+filesystem = "btrfs"
+subvolumes = ["@", "@home", "@hermes", "@games", "@models", "@cache"]
+mount_options = "noatime,compress=zstd:1,space_cache=v2,discard=async"
+
+[storage.external_mounts]
+smb_share_source = "//192.168.0.2/Share"
+smb_share_mount = "/mnt/Share"
+smb_share_btrfs = false
+auto_mount_secondary_nvme = true
+
+[gaming]
+vulkan_driver = "radv"
+rdna3_fsr4_upgrade = true
+optiscaler_enabled = true
+proton_wayland = true
+dxvk_hdr = true
+
+[hardware]
+motherboard_family = "ASRock B550"
+fan_controller = "coolercontrold" # CPU/AIO/case fans only; GPU fans/tuning managed by lactd
+gpu_controller = "lactd"
+rgb_controller = "openrgb"
+case_fans = "lian-li-linux (SL V2)"
+lcd_controller = "trcc-linux"
+cpu_tuning = "zensmu"
+
+[networking]
+manager = "NetworkManager"
+wifi_backend = "iwd"
+band_6ghz_preferred = true
+primary_nic_order = ["eth0", "wlan1", "wlan0"]
+firewall = "ufw"
+
+[ai]
+slice = "ai.slice"
+agent = "hermes-agent"
+self_evolution = true
+ollama_endpoint = "http://127.0.0.1:11434"
+ollama_context_length = 131072
+ollama_kv_cache_type = "q4_0"
+ollama_flash_attention = true
+tts_engine = "kokoro-82m"
+tts_endpoint = "http://127.0.0.1:8880"
+tts_fallback = "piper"
+vram_arbiter = "/usr/local/bin/skynet-vram-arbiter"
+privileged_wrapper = "/usr/local/bin/hermes-exec-root"

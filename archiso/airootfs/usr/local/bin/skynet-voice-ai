@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODEL_DIR="${HOME}/.local/share/whisper"
+MODEL="${MODEL_DIR}/ggml-base.en.bin"
+AUDIO="/tmp/skynet-voice-ai-${UID}.wav"
+PIDFILE="/tmp/skynet-voice-ai-${UID}.pid"
+
+notify() {
+  local title="$1"
+  local body="$2"
+  if command -v noctalia >/dev/null 2>&1; then
+    noctalia msg notification-show "${title}" "${body}" >/dev/null 2>&1 || true
+  elif command -v notify-send >/dev/null 2>&1; then
+    notify-send "${title}" "${body}" >/dev/null 2>&1 || true
+  fi
+}
+
+has_microphone() {
+  if command -v pactl >/dev/null 2>&1; then
+    pactl list short sources 2>/dev/null | grep -vq '\.monitor' && return 0
+  fi
+  if command -v wpctl >/dev/null 2>&1; then
+    wpctl status 2>/dev/null | awk '/Sources:/,/Filters:|Streams:|Video/' | grep -qE '[0-9]+\.' && return 0
+  fi
+  return 1
+}
+
+launch_chat_loop() {
+  local initial_prompt="$1"
+  local prompt_file="/tmp/skynet-voice-prompt-${UID}.txt"
+  printf '%s\n' "${initial_prompt}" > "${prompt_file}"
+
+  kitty --class skynet-floating --title "Skye Net — Voice AI" -e bash -lc '
+    MODEL_FILE="${HOME}/.local/share/whisper/ggml-base.en.bin"
+    PROMPT="$(cat "'"${prompt_file}"'")"
+    rm -f "'"${prompt_file}"'"
+    USE_HERMES=0
+    command -v hermes >/dev/null 2>&1 && USE_HERMES=1
+    OLLAMA_MODEL="$(ollama list 2>/dev/null | awk "NR==2{print \$1}" || true)"
+
+    echo "================================================================"
+    if [[ "${USE_HERMES}" -eq 1 ]]; then
+      echo "  Skye Net — Powered by Hermes Agent + Local TTS"
+    else
+      echo "  Skye Net — Continuous Local Ollama Chat + TTS"
+    fi
+    echo "  (Type a follow-up, press [v] + Enter to speak again, or [q] to quit)"
+    echo "================================================================"
+    echo ""
+
+    if [[ "${USE_HERMES}" -eq 0 && -z "${OLLAMA_MODEL}" ]]; then
+      echo "No local AI backend ready yet. Run: sudo skynet-bootstrap-ai"
+      read -rp "Press Enter to close..." _
+      exit 0
+    fi
+
+    ask_turn() {
+      local q="$1"
+      echo -e "\033[1;31mYou:\033[0m ${q}"
+      echo ""
+      local reply
+      if [[ "${USE_HERMES}" -eq 1 ]]; then
+        reply="$(hermes "${q}" | tee /dev/tty)"
+      else
+        reply="$(ollama run "${OLLAMA_MODEL}" "You are Skye Net, the sharp, witty, loyal personal AI operator of SkynetOS. Reply concisely: ${q}" | tee /dev/tty)"
+      fi
+      echo ""
+      if [[ -x /usr/local/bin/skynet-speak ]]; then
+        /usr/local/bin/skynet-speak "${reply}" &
+      fi
+    }
+
+    [[ -n "${PROMPT}" ]] && ask_turn "${PROMPT}"
+
+    while true; do
+      read -rp "Follow-up (or [v]oice / [q]uit): " next_in
+      case "${next_in}" in
+        q|quit|exit) break ;;
+        v|voice|"")
+          tmp_wav="/tmp/skynet-loop-'"${UID}"'.wav"
+          echo "  Listening (6s)... speak now."
+          timeout 6 pw-record --rate 16000 --channels 1 --format s16 "${tmp_wav}" 2>/dev/null || true
+          spoken="$(whisper-cli -m "${MODEL_FILE}" -f "${tmp_wav}" --no-timestamps 2>/dev/null | tr "\n" " " | sed "s/^[[:space:]]*//;s/[[:space:]]*$//")"
+          rm -f "${tmp_wav}"
+          if [[ -n "${spoken}" ]]; then
+            ask_turn "${spoken}"
+          else
+            echo "  (No speech detected)"
+          fi
+          ;;
+        *)
+          ask_turn "${next_in}"
+          ;;
+      esac
+    done
+  ' &
+}
+
+if [[ "${1:-}" == "--interactive" ]]; then
+  if ! has_microphone; then
+    notify "Skynet Voice AI" "No microphone detected."
+    exit 0
+  fi
+  if [[ ! -f "${MODEL}" ]]; then
+    mkdir -p "${MODEL_DIR}"
+    notify "Skynet Voice AI" "Downloading Whisper base.en model (~142 MB)..."
+    curl -fL "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin" -o "${MODEL}"
+  fi
+  notify "Skynet Voice AI" "Listening (6s)..."
+  timeout 6 pw-record --rate 16000 --channels 1 --format s16 "${AUDIO}" 2>/dev/null || true
+  TEXT="$(whisper-cli -m "${MODEL}" -f "${AUDIO}" --no-timestamps 2>/dev/null | tr '\n' ' ' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  rm -f "${AUDIO}"
+  launch_chat_loop "${TEXT}"
+  exit 0
+fi
+
+if [[ -f "${PIDFILE}" ]]; then
+  REC_PID="$(cat "${PIDFILE}" 2>/dev/null || true)"
+  rm -f "${PIDFILE}"
+  if [[ -n "${REC_PID}" ]] && kill -0 "${REC_PID}" 2>/dev/null; then
+    kill -INT "${REC_PID}" 2>/dev/null || true
+    for _ in 1 2 3 4 5; do
+      kill -0 "${REC_PID}" 2>/dev/null || break
+      sleep 0.1
+    done
+  fi
+
+  if [[ ! -s "${AUDIO}" ]]; then
+    notify "Skynet Voice AI" "No audio captured."
+    rm -f "${AUDIO}"
+    exit 0
+  fi
+
+  notify "Skynet Voice AI" "Transcribing voice prompt..."
+  TEXT="$(whisper-cli -m "${MODEL}" -f "${AUDIO}" --no-timestamps 2>/dev/null | tr '\n' ' ' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  rm -f "${AUDIO}"
+
+  if [[ -z "${TEXT}" ]]; then
+    notify "Skynet Voice AI" "Could not hear speech. Try again."
+    exit 0
+  fi
+
+  launch_chat_loop "${TEXT}"
+  exit 0
+fi
+
+if ! has_microphone; then
+  notify "Skynet Voice AI" "No microphone detected. Connect a mic and try again."
+  exit 0
+fi
+
+if [[ ! -f "${MODEL}" ]]; then
+  mkdir -p "${MODEL_DIR}"
+  notify "Skynet Voice AI" "Downloading Whisper base.en model (~142 MB)..."
+  curl -fL "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin" -o "${MODEL}"
+fi
+
+rm -f "${AUDIO}"
+notify "Skynet Voice AI" "Listening... press Mod+Shift+V again to send to AI."
+timeout 30 pw-record --rate 16000 --channels 1 --format s16 "${AUDIO}" >/dev/null 2>&1 &
+echo $! > "${PIDFILE}"

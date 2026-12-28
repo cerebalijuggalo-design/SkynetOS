@@ -1,0 +1,108 @@
+# Inherit 100% of Umbriel's official packaged defaults & keybinds
+[include]
+files = ["/usr/share/umbriel/config.toml"]
+
+# SkynetOS overrides (applied on top of packaged defaults)
+[general]
+xwayland_native_resolution = true
+autostart = [
+    "noctalia",
+    "skynet-display-autotune",
+    "skynetos-apply-wallpaper",
+    "kanshi",
+    "udiskie -t",
+    "shelly-notifications",
+    "skynet-status-pill --notify-login",
+    "skynet-boot-watchdog",
+    "skynet-controller-watch",
+    "skynet-wake",
+    "skynet-icc-load",
+    "skynet-inhibit-guard",
+    "wl-paste --type text --watch cliphist store",
+    "wl-paste --type image --watch cliphist store",
+    "skynet-briefing",
+    "skynetos-hello --autostart",
+]
+
+[appearance]
+prefer_no_csd = true
+border_width = 2
+corner_radius = 10
+
+[appearance.blur]
+enabled = true
+optimized = true
+passes = 2
+radius = 3
+noise = 0.02
+brightness = 0.9
+contrast = 0.9
+saturation = 1.1
+
+[keybinds]
+"Mod+E" = { action = "spawn luciole", repeat = false }
+"Mod+A" = { action = "spawn kitty -e skynet-agent", repeat = false }
+"Mod+Shift+A" = { action = "spawn skynet-screen-ai", repeat = false }
+"Mod+V" = { action = "spawn skynet-dictate", repeat = false }
+"Mod+Shift+V" = { action = "spawn skynet-voice-ai", repeat = false }
+"Mod+grave" = { action = "spawn skynet-quake-term", repeat = false }
+"Mod+F1" = { action = "spawn skynet-keybinds", repeat = false }
+"Mod+slash" = { action = "spawn skynet-keybinds", repeat = false }
+"Mod+Shift+C" = { action = "spawn noctalia msg panel-toggle control-center", repeat = false }
+"Mod+F12" = { action = "spawn skynet-battle-mode", repeat = false }
+"Mod+Shift+W" = { action = "spawn noctalia msg panel-toggle noctalia/wallhaven:browser", repeat = false }
+"Mod+Shift+Escape" = { action = "spawn kitty -e btop", repeat = false }
+"Print" = { action = "spawn skynet-screenshot", repeat = false }
+"Mod+Shift+S" = { action = "spawn skynet-screenshot", repeat = false }
+"Mod+Alt+V" = { action = "spawn skynet-cliphist", repeat = false }
+"Mod+Shift+M" = { action = "spawn skynet-mic-mute", repeat = false }
+"Mod+Shift+P" = { action = "spawn hyprpicker -a", repeat = false }
+"Mod+Ctrl+Delete" = { action = "spawn kitty --class skynet-floating -e skynet-reboot", repeat = false }
+"Mod+Shift+G" = { action = "spawn skynet-ask-selection", repeat = false }
+"Mod+Alt+N" = { action = "spawn skynet-voice-note", repeat = false }
+"Mod+Shift+N" = { action = "spawn skynet-nightlight", repeat = false }
+
+[[window_rule]]
+match.app_id = "^org\\.skynetos\\.Hello$"
+default_floating = true
+
+[[window_rule]]
+match.app_id = "^skynet-floating$"
+default_floating = true
+
+[[window_rule]]
+match.app_id = "^skynet-quake$"
+default_floating = true
+
+[[window_rule]]
+match.app_id = "^wdisplays$"
+default_floating = true
+
+[[window_rule]]
+match.app_id = "^btrfs-assistant$"
+default_floating = true
+[[layer_rule]]
+match.namespace = "^noctalia-(bar-[^\"]+|notification|dock|panel|attached-panel|osd)$"
+blur = true
+blur_ignore_alpha = 0.6
+
+[[window_rule]]
+match.app_id = "^dev\\.noctalia\\.Noctalia$"
+default_floating = true
+default_floating_size = { width = 0.55, height = 0.75 }
+
+[[window_rule]]
+match.app_id = "^org\\.gnome\\.Calculator$"
+default_floating = true
+
+[[window_rule]]
+match.app_id = "^blueman-manager$"
+default_floating = true
+
+[[window_rule]]
+match.app_id = "^org\\.pulseaudio\\.pavucontrol$"
+default_floating = true
+
+[[window_rule]]
+match.app_id = "^com\\.saivert\\.pwvucontrol$"
+default_floating = true

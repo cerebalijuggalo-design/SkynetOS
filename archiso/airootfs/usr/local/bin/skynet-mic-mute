@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+STATE="$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null || true)"
+if grep -q "MUTED" <<<"${STATE}"; then
+  notify-send -u low -t 2000 "SkynetOS Audio" "Microphone MUTED"
+else
+  notify-send -u low -t 2000 "SkynetOS Audio" "Microphone LIVE"
+fi

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SkynetOS Control Center
+GenericName=SkynetOS Welcome & Settings
+Comment=Manage EAC Secure Boot, AI & Voice, Gaming Profiles, Themes, and Btrfs Snapshots
+Exec=/usr/local/bin/skynetos-hello
+Icon=skynetos-logo
+Terminal=false
+Categories=System;Settings;
+Keywords=skynet;skynetos;control;center;welcome;hello;installer;eac;ai;voice;theme;snapshots;

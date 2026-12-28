@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ -d /run/archiso ]] && exit 0
+STAMP="${HOME}/.config/skynetos-firstboot-done"
+[[ -f "${STAMP}" ]] && exit 0
+mkdir -p "$(dirname "${STAMP}")"
+echo "=========================================="
+echo "  SKYNETOS // FIRST-BOOT SETUP WIZARD"
+echo "=========================================="
+read -rp "Configure Unraid SMB credentials for //192.168.0.2/Share now? [y/N]: " ans
+if [[ "${ans,,}" == "y" ]]; then
+  read -rp "SMB Username: " smb_user
+  read -rsp "SMB Password: " smb_pass
+  echo
+  sudo mkdir -p /etc/samba
+  printf 'username=%s
+password=%s
+' "${smb_user}" "${smb_pass}" | sudo tee /etc/samba/skynet-share.cred >/dev/null
+  sudo chmod 600 /etc/samba/skynet-share.cred
+  echo "Saved /etc/samba/skynet-share.cred."
+fi
+read -rp "Pull default local AI model (qwen2.5-coder:7b) into Ollama now? [y/N]: " ai_ans
+if [[ "${ai_ans,,}" == "y" ]] && command -v ollama >/dev/null 2>&1; then
+  ollama pull qwen2.5-coder:7b || true
+fi
+touch "${STAMP}"
+echo "First-boot setup complete! Press Enter to close."
+read -r

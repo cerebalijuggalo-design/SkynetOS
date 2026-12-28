@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODEL_PATH="${HOME}/.local/share/whisper/ggml-base.en.bin"
+[[ -f "${MODEL_PATH}" ]] || { notify-send -u normal "SkynetOS Voice Note" "Whisper model missing. Run sudo skynet-bootstrap-ai."; exit 1; }
+
+TMP_WAV="$(mktemp --suffix=.wav)"
+notify-send -u low -t 3000 "SkynetOS Voice Note" "Recording 8 seconds... speak now."
+pw-record --rate 16000 --channels 1 "${TMP_WAV}" &
+REC_PID=$!
+sleep 8
+kill -INT "${REC_PID}" 2>/dev/null || true
+wait "${REC_PID}" 2>/dev/null || true
+
+TEXT="$(whisper-cli -m "${MODEL_PATH}" -f "${TMP_WAV}" --no-timestamps 2>/dev/null | tr '\n' ' ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+rm -f "${TMP_WAV}"
+[[ -n "${TEXT}" ]] || { notify-send -u low "SkynetOS Voice Note" "No speech detected."; exit 0; }
+
+/usr/local/bin/skye-vault remember --category reference --title "Voice Note $(date '+%Y-%m-%d %H:%M')" --content "${TEXT}" --tags "voice,note" --source "skynet-voice-note"
+notify-send -u low -t 4000 "Saved to Skye Vault" "${TEXT:0:120}"

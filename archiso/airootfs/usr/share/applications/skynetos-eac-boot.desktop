@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Boot to EAC Kernel (systemd-boot)
+GenericName=Easy Anti-Cheat Boot
+Comment=One-time reboot into the Secure Boot signed CachyOS EAC kernel via systemd-boot
+Exec=kitty -e /usr/local/bin/skynet-eac-boot
+Icon=system-reboot
+Terminal=false
+Categories=System;Game;
+Keywords=eac;anti-cheat;anticheat;secure boot;systemd-boot;kernel;reboot;gaming;cachyos;skynet;

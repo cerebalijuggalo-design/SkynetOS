@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Unified Secure Boot + Easy Anti-Cheat Linux v2 setup (delegates to skynet-eac-setup)
+exec /usr/local/bin/skynet-eac-setup "$@"

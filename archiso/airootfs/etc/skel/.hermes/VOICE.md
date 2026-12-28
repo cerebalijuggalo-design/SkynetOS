@@ -1,0 +1,1 @@
+/etc/skynetos/skye-net/VOICE.md

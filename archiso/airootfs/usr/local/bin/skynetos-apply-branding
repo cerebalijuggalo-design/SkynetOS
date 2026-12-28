@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Apply SkynetOS OS identity (baked into initramfs & rootfs before mkinitcpio runs)
+if [[ -f /usr/local/share/skynetos/os-release ]]; then
+  cp -f /usr/local/share/skynetos/os-release /usr/lib/os-release
+  ln -sf ../usr/lib/os-release /etc/os-release
+fi
+
+if [[ -f /usr/local/share/skynetos/lsb-release ]]; then
+  cp -f /usr/local/share/skynetos/lsb-release /etc/lsb-release
+fi
+
+printf 'SkynetOS \\r (\\l)\n\n' > /etc/issue
+
+# Configure Plymouth default theme to skynetos
+mkdir -p /etc/plymouth
+cat > /etc/plymouth/plymouthd.conf <<'EOF'
+[Daemon]
+Theme=skynetos
+ShowDelay=0
+DeviceTimeout=5
+EOF
+
+# Compile SkynetOS GSettings dark-mode/theme schema override
+if command -v glib-compile-schemas >/dev/null 2>&1; then
+  glib-compile-schemas /usr/share/glib-2.0/schemas || true
+fi

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — Safe System Update (Snapshot + Verify)"
+echo "================================================================"
+
+# 1. Free disk space health check (warn if < 5 GB free on /)
+FREE_GB="$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')"
+echo "==> Root filesystem free space: ${FREE_GB} GB"
+if [[ "${FREE_GB}" -lt 5 ]]; then
+  echo "WARNING: Less than 5 GB free on /. Consider running 'skynet-clean' first."
+  read -rp "Continue update anyway? [y/N] " ans
+  [[ "${ans,,}" == "y" ]] || exit 0
+fi
+
+# 2. Pre-update Snapper safety snapshot
+if command -v snapper >/dev/null 2>&1 && snapper list-configs 2>/dev/null | grep -q '^root'; then
+  echo "==> Creating pre-update Btrfs safety snapshot..."
+  sudo snapper create --description "Pre-skynet-update ($(date +%Y-%m-%d_%H:%M))" || true
+fi
+
+BEFORE_KVER="$(pacman -Q linux-cachyos-rc 2>/dev/null || true)"
+BEFORE_EAC="$(pacman -Q linux-cachyos-eac 2>/dev/null || true)"
+
+echo "==> Updating SkynetOS system packages..."
+sudo pacman -Syu --noconfirm
+
+if command -v paru >/dev/null 2>&1; then
+  echo "==> Updating AUR packages (paru)..."
+  paru -Sua --noconfirm || true
+fi
+
+if command -v flatpak >/dev/null 2>&1; then
+  echo "==> Updating Flatpak apps..."
+  flatpak update -y || true
+fi
+
+if command -v fwupdmgr >/dev/null 2>&1; then
+  echo "==> Checking hardware firmware updates..."
+  fwupdmgr refresh --force >/dev/null 2>&1 || true
+  fwupdmgr get-updates 2>/dev/null || true
+fi
+
+if command -v limine-snapper-sync >/dev/null 2>&1; then
+  echo "==> Syncing Limine Btrfs snapshot boot entries..."
+  sudo limine-snapper-sync || true
+fi
+
+# Ensure EAC stays hidden from Limine and verify Secure Boot signatures
+[[ -x /usr/local/bin/skynet-hide-eac-limine ]] && sudo /usr/local/bin/skynet-hide-eac-limine || true
+if command -v sbctl >/dev/null 2>&1; then
+  echo "==> Verifying Secure Boot signatures..."
+  sudo sbctl verify || true
+fi
+
+AFTER_KVER="$(pacman -Q linux-cachyos-rc 2>/dev/null || true)"
+AFTER_EAC="$(pacman -Q linux-cachyos-eac 2>/dev/null || true)"
+if [[ "${BEFORE_KVER}" != "${AFTER_KVER}" || "${BEFORE_EAC}" != "${AFTER_EAC}" ]]; then
+  command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "SkynetOS Update" "Kernel updated (${AFTER_KVER}). Reboot recommended." || true
+else
+  command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "SkynetOS Update" "System is fully up to date." || true
+fi
+
+echo ""
+echo "==> Running post-update health verification (skynet-doctor)..."
+if ! /usr/local/bin/skynet-doctor; then
+  echo ""
+  echo "Post-update check flagged an issue. Run 'skynet-doctor --fix' or 'hermes' to auto-repair, or roll back via Snapper."
+fi

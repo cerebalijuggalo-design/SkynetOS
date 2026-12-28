@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS HDR + VRR Gamescope Wrapper (auto-detects native resolution & refresh rate)
+if [[ $# -eq 0 ]]; then
+  echo "Usage: skynet-hdr-launch <game command...>"
+  echo "Steam Launch Option: skynet-hdr-launch %command%"
+  exit 0
+fi
+
+RES="1920x1080"
+HZ="60"
+if command -v wlr-randr >/dev/null 2>&1; then
+  MODE_LINE="$(wlr-randr 2>/dev/null | grep '(preferred, current)' | head -n 1 || wlr-randr 2>/dev/null | grep '(current)' | head -n 1 || true)"
+  if [[ -n "${MODE_LINE}" ]]; then
+    RES="$(awk '{print $1}' <<< "${MODE_LINE}")"
+    HZ="$(awk '{print int($3)}' <<< "${MODE_LINE}")"
+  fi
+fi
+
+W="${RES%x*}"
+H="${RES#*x}"
+[[ -z "${W}" || -z "${H}" ]] && { W=1920; H=1080; }
+[[ -z "${HZ}" || "${HZ}" -lt 30 ]] && HZ=60
+
+export ENABLE_HDR_WSI=1
+export DXVK_HDR=1
+exec gamemoderun gamescope -W "${W}" -H "${H}" -r "${HZ}" --hdr-enabled --adaptive-sync --force-grab-cursor -- "$@"

@@ -1,0 +1,9 @@
+[Unit]
+Description=Weekly SkynetOS ad/tracker hosts refresh
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

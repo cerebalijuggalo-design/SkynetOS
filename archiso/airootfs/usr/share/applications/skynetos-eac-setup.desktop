@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=EAC & Secure Boot Setup
+GenericName=Secure Boot & EAC Wizard
+Comment=Configure UEFI Secure Boot, sbctl keys, and CachyOS Easy Anti-Cheat kernel
+Exec=kitty -e /usr/local/bin/skynet-eac-setup
+Icon=security-high
+Terminal=false
+Categories=System;Settings;
+Keywords=eac;secure boot;sbctl;tpm;anticheat;anti-cheat;setup;limine;cachyos;skynet;

@@ -1,0 +1,5 @@
+{"name": "occt", "type": "Game"}
+{"name": "ollama", "type": "BG_CPUIO", "nice": 15}
+{"name": "kokoro-fastapi", "type": "BG_CPUIO", "nice": 12}
+{"name": "syncthing", "type": "BG_CPUIO", "nice": 18}
+{"name": "hermes-agent", "type": "BG_CPUIO", "nice": 14}

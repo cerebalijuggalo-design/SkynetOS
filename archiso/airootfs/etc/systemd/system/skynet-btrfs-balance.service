@@ -1,0 +1,8 @@
+[Unit]
+Description=SkynetOS Monthly Light Btrfs Balance (-dusage=50 -musage=50)
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/btrfs balance start -dusage=50 -musage=50 /

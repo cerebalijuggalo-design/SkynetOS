@@ -1,0 +1,4 @@
+# SkynetOS Limine defaults (Ryzen 5000+ Zen 3+ low-latency + Secure Boot config hashing)
+ENABLE_ENROLL_LIMINE_CONFIG=yes
+BOOT_ORDER="*, *lts, *fallback, Snapshots"
+KERNEL_CMDLINE[default]+="amd_pstate=active amd_iommu=on iommu=pt nvme_core.default_ps_max_latency_us=0 preempt=full nowatchdog nmi_watchdog=0 audit=0"

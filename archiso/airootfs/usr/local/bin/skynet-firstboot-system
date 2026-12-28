@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ -d /run/archiso ]] && exit 0
+
+STAMP_DIR="/var/lib/skynetos"
+STAMP="${STAMP_DIR}/firstboot-system.done"
+mkdir -p "${STAMP_DIR}"
+
+# 0. Ensure Arch mirrorlist has active Server entries
+if ! grep -qE '^Server[[:space:]]*=' /etc/pacman.d/mirrorlist 2>/dev/null; then
+  cat > /etc/pacman.d/mirrorlist <<'MEOF'
+## SkynetOS Default Arch Linux Mirrorlist
+Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch
+Server = https://mirror.rackspace.com/archlinux/$repo/os/$arch
+Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch
+MEOF
+fi
+
+# 1. Guarantee UFW firewall rules are active (offline-safe)
+if command -v ufw >/dev/null 2>&1; then
+  if ! ufw status 2>/dev/null | grep -qi "Status: active"; then
+    ufw --force reset || true
+    ufw default deny incoming || true
+    ufw default allow outgoing || true
+    for net in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12 fe80::/10 fc00::/7; do
+      ufw allow from "${net}" to any port 3702 proto udp comment 'WSDD' || true
+      ufw allow from "${net}" to any port 5357 proto tcp comment 'WSDD' || true
+      ufw allow from "${net}" to any port 5353 proto udp comment 'Avahi mDNS' || true
+      ufw allow from "${net}" to any port 27040 proto tcp comment 'Steam LAN Transfer' || true
+      ufw allow from "${net}" to any port 27031:27036 proto udp comment 'Steam LAN Discovery' || true
+      ufw allow from "${net}" to any port 22000 comment 'Syncthing' || true
+      ufw allow from "${net}" to any port 21027 proto udp comment 'Syncthing Discovery' || true
+      ufw allow from "${net}" to any port 53317 comment 'LocalSend LAN' || true
+      ufw allow from "${net}" to any port 47984,47989,47990,48010 proto tcp comment 'Sunshine' || true
+      ufw allow from "${net}" to any port 47998:48000 proto udp comment 'Sunshine Stream' || true
+      ufw allow from "${net}" to any port 48002,48010 proto udp comment 'Sunshine Control' || true
+      ufw limit from "${net}" to any port 22 proto tcp comment 'SSH (LAN)' || true
+    done
+    ufw allow in on tailscale0 comment 'Tailscale' || true
+    ufw allow 41641/udp comment 'Tailscale Direct' || true
+    ufw --force enable || true
+  fi
+fi
+
+# 2. Ensure pacman GPG keyring is initialized
+if command -v pacman-key >/dev/null 2>&1 && [[ ! -f /etc/pacman.d/gnupg/pubring.gpg ]]; then
+  pacman-key --init || true
+  pacman-key --populate archlinux cachyos || true
+fi
+
+# 3. Wait up to 90s for real internet connectivity (NetworkManager-wait-online is intentionally masked for fast boot)
+ONLINE=0
+for _ in $(seq 1 30); do
+  if curl -fsI --max-time 3 https://geo.mirror.pkgbuild.com/ >/dev/null 2>&1; then
+    ONLINE=1
+    break
+  fi
+  sleep 3
+done
+[[ "${ONLINE}" -eq 1 ]] || exit 0
+
+# 4. Install Gear Lever and Flatseal from Flathub
+FLATPAK_OK=1
+if command -v flatpak >/dev/null 2>&1; then
+  flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+  if ! flatpak install -y --noninteractive flathub it.mijorus.gearlever com.github.tchx84.Flatseal org.localsend.localsend_app com.saivert.pwvucontrol com.github.mtkennerly.ludusavi de.berny23.virtual_surround_manager; then
+    FLATPAK_OK=0
+  fi
+fi
+
+# 5. Install limine-mkinitcpio-hook, enable btrfs-overlayfs for bootable snapshots, and seed baseline snapshot
+LIMINE_OK=1
+if command -v limine >/dev/null 2>&1; then
+  if ! pacman -Q limine-mkinitcpio-hook >/dev/null 2>&1; then
+    if ! pacman -Sy --needed --noconfirm limine-mkinitcpio-hook; then
+      LIMINE_OK=0
+    fi
+  fi
+  if [[ "${LIMINE_OK}" -eq 1 ]]; then
+    # Add btrfs-overlayfs hook (udev-based initramfs) so read-only Snapper snapshots boot cleanly
+    if [[ -f /usr/lib/initcpio/install/btrfs-overlayfs && -f /etc/mkinitcpio.conf ]]; then
+      if ! grep -q 'btrfs-overlayfs' /etc/mkinitcpio.conf; then
+        sed -i 's/\bfilesystems\b/filesystems btrfs-overlayfs/' /etc/mkinitcpio.conf
+      fi
+    fi
+    # Ensure //Snapshots anchor exists in /boot/limine.conf
+    if [[ -f /boot/limine.conf ]] && ! grep -qE '^[[:space:]]*//Snapshots\b' /boot/limine.conf; then
+      printf '\n    //Snapshots\n' >> /boot/limine.conf
+    fi
+    # Rebuild initramfs with btrfs-overlayfs & deploy into Limine
+    if command -v limine-update >/dev/null 2>&1; then
+      limine-update || true
+    else
+      mkinitcpio -P || true
+    fi
+    systemctl enable --now limine-snapper-sync.service 2>/dev/null || true
+    # Create an initial baseline snapshot so Limine Snapshots & limine-snapper-restore are ready immediately
+    if command -v snapper >/dev/null 2>&1 && [[ -f /etc/snapper/configs/root ]]; then
+      if [[ "$(snapper -c root list --columns number 2>/dev/null | awk 'NR>2 && $1 != 0 {c++} END {print c+0}')" -eq 0 ]]; then
+        snapper -c root create -d "SkynetOS 1.0.0 Fresh Install" || true
+      fi
+    fi
+    limine-snapper-sync 2>/dev/null || true
+    # Keep linux-cachyos-eac hidden from Limine (EAC boots via systemd-boot)
+    /usr/local/bin/skynet-hide-eac-limine 2>/dev/null || true
+  fi
+fi
+
+if [[ "${FLATPAK_OK}" -eq 1 && "${LIMINE_OK}" -eq 1 ]]; then
+  touch "${STAMP}"
+  systemctl disable skynet-firstboot-system.service 2>/dev/null || true
+fi

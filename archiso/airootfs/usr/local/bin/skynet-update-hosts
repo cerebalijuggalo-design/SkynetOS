@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+TMP="$(mktemp)"
+trap 'rm -f "${TMP}"' EXIT
+curl -fsSL "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts" -o "${TMP}"
+grep -v "^# SKYNET-BLOCKLIST" /etc/hosts | sed '/# BEGIN SKYNET BLOCKLIST/,/# END SKYNET BLOCKLIST/d' > "${TMP}.base"
+{
+  cat "${TMP}.base"
+  echo "# BEGIN SKYNET BLOCKLIST"
+  grep -E "^0\.0\.0\.0 " "${TMP}"
+  echo "# END SKYNET BLOCKLIST"
+} > /etc/hosts

@@ -1,0 +1,28 @@
+{
+  "theme": {
+    "mode": "dark",
+    "light": "One Dark",
+    "dark": "One Dark"
+  },
+  "buffer_font_family": "JetBrainsMono Nerd Font",
+  "buffer_font_size": 13,
+  "ui_font_family": "Inter",
+  "ui_font_size": 14,
+  "experimental.theme_overrides": {
+    "background": "#010101",
+    "editor.background": "#090A0A",
+    "editor.gutter.background": "#090A0A",
+    "editor.active_line.background": "#141618",
+    "panel.background": "#070808",
+    "tab_bar.background": "#050606",
+    "tab.active_background": "#111212",
+    "title_bar.background": "#050606",
+    "status_bar.background": "#050606",
+    "border": "#1C1E20",
+    "border.focused": "#B93937",
+    "text": "#E4E6E8",
+    "text.accent": "#D64541",
+    "element.active": "#48201F",
+    "element.selected": "#2A1212"
+  }
+}

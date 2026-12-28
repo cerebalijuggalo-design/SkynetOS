@@ -1,0 +1,37 @@
+# SkynetOS Tiered Agent Permission Policy (Skye Net / Hermes)
+# Enforces non-destructive autonomy, mandatory verification, and vault logging.
+
+[tier_0_auto_allowed]
+description = "Read-only inspection and non-destructive small file edits/creations (no permission prompt required; log to skye-vault)"
+allow_read_only = true
+allow_non_destructive_file_edits = true
+allow_file_creation = true
+allow_file_deletion = false
+log_command = "/usr/local/bin/skye-vault log-action"
+
+[tier_1_audited_root]
+description = "System configuration, service, and package changes (auto-snapshotted via Snapper + logged)"
+wrapper = "/usr/local/bin/hermes-exec-root"
+audit_log = "/var/log/skynetos-agent-audit.log"
+require_verification = true
+
+[tier_2_explicit_approval]
+description = "Blocked without explicit user confirmation"
+blocked_operations = [
+    "file_deletion",
+    "disk_partition_or_format",
+    "snapper_delete",
+    "firmware_flash",
+    "destructive_nas_share_ops",
+    "sudoers_or_pam_edit",
+]
+
+[self_repair]
+description = "Autonomous self-repair of SkynetOS scripts, Hermes plugins, and skills with mandatory backup + syntax check + auto-rollback"
+enabled = true
+patcher = "/usr/local/bin/skynet-self-patch"
+user_paths = ["~/.hermes/plugins/skynetos-tools", "~/.agents/skills", "~/.hermes/skills"]
+system_paths = ["/usr/local/bin/skynet-*", "/usr/local/bin/skye-*"]
+require_syntax_check = true
+auto_rollback_on_failure = true
+log_lesson_to_vault = true

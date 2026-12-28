@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GEOM="$(slurp 2>/dev/null || true)"
+[[ -n "${GEOM}" ]] || exit 0
+grim -g "${GEOM}" - | satty --filename - --copy-command wl-copy --early-exit

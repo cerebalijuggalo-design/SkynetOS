@@ -1,0 +1,382 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LOG_FILE="/tmp/skynetos-install.log"
+: > "${LOG_FILE}"
+
+if [[ "${EUID}" -ne 0 ]]; then
+  exec sudo -E "$0" "$@"
+fi
+
+if [[ ! -d /run/archiso ]]; then
+  echo "ERROR: skynetos-install must be run from the SkynetOS live ISO." >&2
+  exit 1
+fi
+
+# SkynetMatrix Dark Mode Palette for Gum
+export GUM_CHOOSE_CURSOR_FOREGROUND="#D64541"
+export GUM_CHOOSE_SELECTED_FOREGROUND="#E4E6E8"
+export GUM_CHOOSE_HEADER_FOREGROUND="#B93937"
+export GUM_INPUT_CURSOR_FOREGROUND="#D64541"
+export GUM_INPUT_PROMPT_FOREGROUND="#B93937"
+export GUM_CONFIRM_PROMPT_FOREGROUND="#E4E6E8"
+export GUM_CONFIRM_SELECTED_BACKGROUND="#B93937"
+export GUM_CONFIRM_SELECTED_FOREGROUND="#FFFFFF"
+export GUM_CONFIRM_UNSELECTED_BACKGROUND="#141618"
+export GUM_CONFIRM_UNSELECTED_FOREGROUND="#9AA0A6"
+export GUM_SPIN_SPINNER_FOREGROUND="#D64541"
+
+banner() {
+  clear
+  gum style \
+    --border double \
+    --border-foreground "#B93937" \
+    --foreground "#E4E6E8" \
+    --background "#010101" \
+    --padding "1 3" \
+    --margin "0 0 1 0" \
+    --bold \
+    "SKYNETOS // TERMINAL INSTALLER" \
+    "Arch + CachyOS (x86-64-v3) · Umbriel · Noctalia · Btrfs + Limine"
+}
+
+step_hdr() {
+  gum style --foreground "#D64541" --bold --margin "1 0 0 0" "==> $1"
+}
+
+die() {
+  echo
+  gum style --foreground "#FF453A" --bold "ERROR: $1"
+  echo "See full log: ${LOG_FILE}"
+  exit 1
+}
+
+# Hardware detection summary
+CPU_MODEL="$(awk -F': ' '/model name/{print $2; exit}' /proc/cpuinfo || echo Unknown)"
+GPU_MODEL="$(lspci -mm 2>/dev/null | awk -F'"' '/VGA|3D/{print $6; exit}' || echo Unknown)"
+RAM_GB="$(awk '/MemTotal/{printf "%.0f GB", $2/1048576}' /proc/meminfo || echo Unknown)"
+BOOT_MODE="BIOS"
+[[ -d /sys/firmware/efi/efivars ]] && BOOT_MODE="UEFI"
+
+banner
+gum style --foreground "#9AA0A6" "  CPU: ${CPU_MODEL}   |   GPU: ${GPU_MODEL}"
+gum style --foreground "#9AA0A6" "  RAM: ${RAM_GB}   |   Firmware: ${BOOT_MODE}"
+echo
+
+# 1. Select target disk
+step_hdr "Step 1 of 5 — Select Target Disk"
+mapfile -t DISKS < <(lsblk -dpno NAME,SIZE,MODEL,TRAN | grep -vE '(/dev/loop|/dev/sr|/dev/zram)' | awk 'NF>=2')
+[[ ${#DISKS[@]} -gt 0 ]] || die "No installable storage disks detected."
+
+DISK_CHOICE="$(printf '%s\n' "${DISKS[@]}" | gum choose --header "WARNING: Selected disk will be completely erased")"
+TARGET_DISK="$(awk '{print $1}' <<< "${DISK_CHOICE}")"
+[[ -b "${TARGET_DISK}" ]] || die "Invalid disk selected: ${TARGET_DISK}"
+
+# 2. Optional LUKS2 Encryption
+step_hdr "Step 2 of 5 — Disk Encryption"
+USE_LUKS=0
+LUKS_PASS=""
+if gum confirm "Enable LUKS2 full-disk encryption on the root partition?" --default=false; then
+  USE_LUKS=1
+  while true; do
+    p1="$(gum input --password --prompt "LUKS Passphrase: " --placeholder "Enter encryption passphrase")"
+    p2="$(gum input --password --prompt "Confirm LUKS:    " --placeholder "Re-enter encryption passphrase")"
+    if [[ -n "${p1}" && "${p1}" == "${p2}" ]]; then
+      LUKS_PASS="${p1}"
+      break
+    fi
+    gum style --foreground "#FF453A" "Passphrases did not match or were empty. Try again."
+  done
+fi
+
+# 3. Hostname & User Account
+step_hdr "Step 3 of 5 — System Identity & User"
+HOSTNAME_VAL="$(gum input --prompt "Hostname: " --value "skynet" --placeholder "skynet")"
+HOSTNAME_VAL="${HOSTNAME_VAL:-skynet}"
+
+while true; do
+  USERNAME_VAL="$(gum input --prompt "Username: " --placeholder "e.g. alex")"
+  if [[ "${USERNAME_VAL}" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "${USERNAME_VAL}" != "root" && "${USERNAME_VAL}" != "liveuser" ]]; then
+    break
+  fi
+  gum style --foreground "#FF453A" "Use a lowercase Linux username (letters, digits, _, -; not root/liveuser)."
+done
+
+while true; do
+  u1="$(gum input --password --prompt "User Password:   " --placeholder "Password for ${USERNAME_VAL} (and sudo)")"
+  u2="$(gum input --password --prompt "Confirm Password:" --placeholder "Re-enter password")"
+  if [[ -n "${u1}" && "${u1}" == "${u2}" ]]; then
+    USER_PASS="${u1}"
+    break
+  fi
+  gum style --foreground "#FF453A" "Passwords did not match or were empty. Try again."
+done
+
+# 4. Timezone
+step_hdr "Step 4 of 5 — Timezone"
+TZ_CHOICE="$(printf '%s\n' \
+  "America/Chicago" \
+  "America/New_York" \
+  "America/Denver" \
+  "America/Los_Angeles" \
+  "UTC" \
+  "Europe/London" \
+  "Europe/Berlin" \
+  "Custom..." | gum choose --header "Select timezone")"
+if [[ "${TZ_CHOICE}" == "Custom..." ]]; then
+  while true; do
+    TZ_CHOICE="$(gum input --prompt "Region/City: " --placeholder "e.g. America/Phoenix")"
+    [[ -f "/usr/share/zoneinfo/${TZ_CHOICE}" ]] && break
+    gum style --foreground "#FF453A" "Timezone not found in /usr/share/zoneinfo/${TZ_CHOICE}"
+  done
+fi
+
+# 5. Review & Final Confirmation
+banner
+LUKS_LABEL="Disabled"
+[[ "${USE_LUKS}" -eq 1 ]] && LUKS_LABEL="Enabled (LUKS2)"
+
+gum style \
+  --border normal \
+  --border-foreground "#B93937" \
+  --padding "1 2" \
+  "Target Disk : ${DISK_CHOICE}" \
+  "Layout      : GPT · 2 GB FAT32 (/boot) + Btrfs (@, @home, @log, @pkg, @snapshots)" \
+  "Encryption  : ${LUKS_LABEL}" \
+  "Firmware    : ${BOOT_MODE} (Limine Bootloader)" \
+  "Hostname    : ${HOSTNAME_VAL}" \
+  "User        : ${USERNAME_VAL} (wheel / sudo)" \
+  "Timezone    : ${TZ_CHOICE}"
+echo
+
+if ! gum confirm "ERASE ${TARGET_DISK} and install SkynetOS now?" --default=false; then
+  echo "Installation cancelled. Disk untouched."
+  exit 0
+fi
+
+# Locate live SquashFS & kernel
+SFS_PATH=""
+for cand in \
+  /run/archiso/copytoram/airootfs.sfs \
+  /run/archiso/bootmnt/arch/x86_64/airootfs.sfs; do
+  if [[ -f "${cand}" ]]; then
+    SFS_PATH="${cand}"
+    break
+  fi
+done
+[[ -n "${SFS_PATH}" ]] || die "Could not find live airootfs.sfs under /run/archiso."
+
+KERNEL_SRC=""
+for kcand in \
+  /run/archiso/bootmnt/arch/boot/x86_64/vmlinuz-linux-cachyos-rc \
+  /boot/vmlinuz-linux-cachyos-rc; do
+  if [[ -f "${kcand}" ]]; then
+    KERNEL_SRC="${kcand}"
+    break
+  fi
+done
+[[ -n "${KERNEL_SRC}" ]] || die "Could not locate vmlinuz-linux-cachyos-rc on live medium."
+
+# Boost read-ahead for fast squashfs extraction
+for blk in /sys/block/loop*/queue/read_ahead_kb /sys/block/sr*/queue/read_ahead_kb; do
+  [[ -w "${blk}" ]] && echo 4096 > "${blk}" 2>/dev/null || true
+done
+
+# Partition naming helper (nvme0n1 -> nvme0n1p1, sda -> sda1)
+part_path() {
+  local disk="$1" num="$2"
+  if [[ "${disk}" == *nvme* || "${disk}" == *mmcblk* ]]; then
+    echo "${disk}p${num}"
+  else
+    echo "${disk}${num}"
+  fi
+}
+
+cleanup_mounts() {
+  swapoff -a 2>/dev/null || true
+  umount -R /mnt 2>/dev/null || true
+  [[ -e /dev/mapper/cryptroot ]] && cryptsetup close cryptroot 2>/dev/null || true
+}
+trap cleanup_mounts ERR
+
+# --- EXECUTION ---
+step_hdr "Partitioning & formatting ${TARGET_DISK}..."
+{
+  umount -R /mnt 2>/dev/null || true
+  for p in $(lsblk -lnpo NAME "${TARGET_DISK}" | tail -n +2); do
+    umount -f "${p}" 2>/dev/null || true
+  done
+  [[ -e /dev/mapper/cryptroot ]] && cryptsetup close cryptroot 2>/dev/null || true
+
+  wipefs -af "${TARGET_DISK}"
+  sgdisk --zap-all "${TARGET_DISK}"
+  if [[ "${BOOT_MODE}" == "UEFI" ]]; then
+    sgdisk -n 1:0:+4G -t 1:ef00 -c 1:"SKYNET_ESP" "${TARGET_DISK}"
+    sgdisk -n 2:0:0   -t 2:8300 -c 2:"SKYNET_ROOT" "${TARGET_DISK}"
+    ESP_PART="$(part_path "${TARGET_DISK}" 1)"
+    ROOT_PART="$(part_path "${TARGET_DISK}" 2)"
+  else
+    sgdisk -n 1:0:+2M -t 1:ef02 -c 1:"BIOS_BOOT" "${TARGET_DISK}"
+    sgdisk -n 2:0:+4G -t 2:ef00 -c 2:"SKYNET_ESP" "${TARGET_DISK}"
+    sgdisk -n 3:0:0   -t 3:8300 -c 3:"SKYNET_ROOT" "${TARGET_DISK}"
+    ESP_PART="$(part_path "${TARGET_DISK}" 2)"
+    ROOT_PART="$(part_path "${TARGET_DISK}" 3)"
+  fi
+  partprobe "${TARGET_DISK}" || true
+  udevadm settle
+
+  mkfs.fat -F32 -n SKYNET_ESP "${ESP_PART}"
+
+  if [[ "${USE_LUKS}" -eq 1 ]]; then
+    printf '%s' "${LUKS_PASS}" | cryptsetup luksFormat --type luks2 --batch-mode "${ROOT_PART}" -
+    printf '%s' "${LUKS_PASS}" | cryptsetup open "${ROOT_PART}" cryptroot -
+    BTRFS_DEV="/dev/mapper/cryptroot"
+  else
+    BTRFS_DEV="${ROOT_PART}"
+  fi
+
+  mkfs.btrfs -f -L SKYNET_ROOT "${BTRFS_DEV}"
+
+  mount "${BTRFS_DEV}" /mnt
+  btrfs subvolume create /mnt/@
+  btrfs subvolume create /mnt/@home
+  btrfs subvolume create /mnt/@log
+  btrfs subvolume create /mnt/@pkg
+  btrfs subvolume create /mnt/@snapshots
+  umount /mnt
+
+  BTRFS_OPTS="noatime,compress=zstd:1,space_cache=v2"
+  mount -o "${BTRFS_OPTS},subvol=@" "${BTRFS_DEV}" /mnt
+  mkdir -p /mnt/{boot,home,var/log,var/cache/pacman/pkg,.snapshots}
+  mount -o "${BTRFS_OPTS},subvol=@home" "${BTRFS_DEV}" /mnt/home
+  mount -o "${BTRFS_OPTS},subvol=@log" "${BTRFS_DEV}" /mnt/var/log
+  mount -o "${BTRFS_OPTS},subvol=@pkg" "${BTRFS_DEV}" /mnt/var/cache/pacman/pkg
+  mount -o "${BTRFS_OPTS},subvol=@snapshots" "${BTRFS_DEV}" /mnt/.snapshots
+  mount "${ESP_PART}" /mnt/boot
+} >> "${LOG_FILE}" 2>&1
+
+step_hdr "Unpacking SkynetOS system image (offline, ~60-90s)..."
+unsquashfs -f -d /mnt "${SFS_PATH}"
+
+step_hdr "Configuring system, user account & Limine bootloader..."
+{
+  # Restore kernel image into /mnt/boot (mkarchiso moves /boot out of airootfs)
+  cp -f "${KERNEL_SRC}" /mnt/boot/vmlinuz-linux-cachyos-rc
+
+  # Generate fstab
+  genfstab -U /mnt > /mnt/etc/fstab
+
+  # Hostname & hosts
+  echo "${HOSTNAME_VAL}" > /mnt/etc/hostname
+  cat > /mnt/etc/hosts <<EOF
+127.0.0.1   localhost
+::1         localhost
+127.0.1.1   ${HOSTNAME_VAL}.localdomain ${HOSTNAME_VAL}
+EOF
+
+  # Timezone, locale, console
+  ln -sf "/usr/share/zoneinfo/${TZ_CHOICE}" /mnt/etc/localtime
+  sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /mnt/etc/locale.gen
+  echo "LANG=en_US.UTF-8" > /mnt/etc/locale.conf
+  echo "KEYMAP=us" > /mnt/etc/vconsole.conf
+
+  # Chroot user & locale setup
+  arch-chroot /mnt /usr/bin/bash -euo pipefail -c "
+    systemd-machine-id-setup || true
+    hwclock --systohc || true
+    locale-gen
+    if id liveuser >/dev/null 2>&1; then
+      userdel -rf liveuser 2>/dev/null || true
+    fi
+    rm -rf /home/liveuser
+    for grp in wheel video audio input render storage docker; do
+      getent group \"\${grp}\" >/dev/null 2>&1 || groupadd \"\${grp}\"
+    done
+    useradd -m -G wheel,video,audio,input,render,storage,docker -s /usr/bin/bash '${USERNAME_VAL}'
+    true
+    if getent group gamemode >/dev/null 2>&1; then
+      usermod -aG gamemode '${USERNAME_VAL}'
+    fi
+  "
+  printf '%s:%s\n' "${USERNAME_VAL}" "${USER_PASS}" | arch-chroot /mnt chpasswd
+  printf 'root:%s\n' "${USER_PASS}" | arch-chroot /mnt chpasswd
+
+  # Configure Limine bootloader on /mnt/boot
+  ROOT_UUID="$(blkid -s UUID -o value "${ROOT_PART}")"
+  if [[ "${USE_LUKS}" -eq 1 ]]; then
+    KERNEL_ROOT="cryptdevice=UUID=${ROOT_UUID}:cryptroot root=/dev/mapper/cryptroot"
+  else
+    KERNEL_ROOT="root=UUID=${ROOT_UUID}"
+  fi
+  CMDLINE="${KERNEL_ROOT} rootflags=subvol=/@ rw quiet splash amdgpu.ppfeaturemask=0xffffffff amd_pstate=active amd_iommu=on iommu=pt nvme_core.default_ps_max_latency_us=0 preempt=full nowatchdog nmi_watchdog=0 audit=0"
+
+  mkdir -p /mnt/boot/EFI/BOOT /mnt/boot/EFI/limine /mnt/boot/limine
+  cp -f /usr/share/limine/BOOTX64.EFI /mnt/boot/EFI/BOOT/BOOTX64.EFI
+  cp -f /usr/share/limine/BOOTX64.EFI /mnt/boot/EFI/limine/limine_x64.efi
+  cp -f /usr/share/limine/limine-bios.sys /mnt/boot/limine/limine-bios.sys 2>/dev/null || true
+
+  mkdir -p /mnt/etc/default
+  cat > /mnt/etc/default/limine <<EOF
+ESP_PATH="/boot"
+TARGET_OS_NAME="SkynetOS"
+SNAPPER_CONFIG_NAME="root"
+ROOT_SUBVOLUME_PATH="/@"
+ROOT_SNAPSHOTS_PATH="/@snapshots"
+MAX_SNAPSHOT_ENTRIES=8
+LIMIT_USAGE_PERCENT=85
+RESTORE_METHOD="replace"
+BOOT_ORDER="*, *lts, *fallback, Snapshots"
+KERNEL_CMDLINE[default]="${CMDLINE}"
+EOF
+
+  cat > /mnt/boot/limine.conf <<EOF
+timeout: 8
+default_entry: 2
+
+/+SkynetOS
+    comment: machine-id=$(cat /mnt/etc/machine-id 2>/dev/null || true)
+    comment: order-priority=50
+
+    //linux-cachyos-rc
+        protocol: linux
+        kernel_path: boot():/vmlinuz-linux-cachyos-rc
+        module_path: boot():/initramfs-linux-cachyos-rc.img
+        cmdline: ${CMDLINE}
+
+    //Snapshots
+
+EOF
+
+  if [[ "${BOOT_MODE}" == "UEFI" ]]; then
+    ESP_NUM="$(lsblk -no PARTN "${ESP_PART}" | tr -d '[:space:]')"
+    efibootmgr --create --disk "${TARGET_DISK}" --part "${ESP_NUM}" \
+      --label "SkynetOS (Limine)" --loader '\EFI\limine\limine_x64.efi' --unicode || true
+  else
+    limine bios-install "${TARGET_DISK}" || true
+  fi
+
+  # Run SkynetOS hardware-adaptive post-install inside target rootfs
+  if [[ -x /mnt/usr/local/share/skynetos/skynetos-postinstall.sh ]]; then
+    arch-chroot /mnt /usr/local/share/skynetos/skynetos-postinstall.sh
+  fi
+} >> "${LOG_FILE}" 2>&1
+
+step_hdr "Finalizing & unmounting..."
+sync
+umount -R /mnt
+[[ -e /dev/mapper/cryptroot ]] && cryptsetup close cryptroot || true
+
+echo
+gum style \
+  --border double \
+  --border-foreground "#4E8B63" \
+  --foreground "#E4E6E8" \
+  --padding "1 3" \
+  --bold \
+  "SkynetOS installation complete!" \
+  "Remove your USB medium and reboot into your new desktop."
+echo
+
+if gum confirm "Reboot now?" --default=true; then
+  systemctl reboot
+fi

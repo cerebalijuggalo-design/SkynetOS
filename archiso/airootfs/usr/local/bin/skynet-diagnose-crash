@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Omarchy-inspired crash-to-agent diagnostic helper.
+# Captures the latest systemd-coredump entry and recent journal errors into
+# ~/.local/state/skynetos/last-crash.md so Hermes or any AI agent can diagnose it.
+
+STATE_DIR="${HOME}/.local/state/skynetos"
+OUT_FILE="${STATE_DIR}/last-crash.md"
+mkdir -p "${STATE_DIR}"
+
+{
+  echo "# SkynetOS Latest Crash Report"
+  echo ""
+  echo "- **Generated**: $(date -Is)"
+  echo "- **Kernel**: $(uname -r)"
+  echo ""
+  echo "## Recent Coredumps"
+  echo '```text'
+  coredumpctl list --no-pager -n 5 2>&1 || echo "No coredumps recorded."
+  echo '```'
+  echo ""
+  echo "## Latest Coredump Details"
+  echo '```text'
+  coredumpctl info --no-pager 2>&1 | head -n 80 || echo "No detailed coredump info available."
+  echo '```'
+  echo ""
+  echo "## Recent System Errors (journalctl -p err)"
+  echo '```text'
+  journalctl -p err -n 40 --no-pager 2>&1 || true
+  echo '```'
+} > "${OUT_FILE}"
+
+echo "Crash report written to ${OUT_FILE}"
+echo "Hand it to your agent (e.g. 'hermes \"Diagnose ~/.local/state/skynetos/last-crash.md\"')."

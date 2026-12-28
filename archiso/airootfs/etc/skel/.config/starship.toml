@@ -1,0 +1,64 @@
+# SkynetOS Starship Prompt (skynet-matrix)
+add_newline = true
+format = """
+[](#1A0B0B)[󰣇 ](bg:#1A0B0B fg:#B93937)$username$hostname[](bg:#16181A fg:#1A0B0B)$directory[](fg:#16181A bg:#1F2326)$git_branch$git_status[](fg:#1F2326)$python$rust$nodejs$cmd_duration$line_break$character"""
+
+right_format = "$time"
+
+[username]
+show_always = true
+style_user = "bold fg:#E4E6E8 bg:#1A0B0B"
+style_root = "bold fg:#FF453A bg:#1A0B0B"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = false
+style = "fg:#B93937 bg:#1A0B0B"
+format = "[@$hostname ]($style)"
+
+[directory]
+style = "bold fg:#E4E6E8 bg:#16181A"
+format = "[ $path ]($style)"
+truncation_length = 6
+truncate_to_repo = false
+truncation_symbol = "…/"
+
+[time]
+disabled = false
+time_format = "%Y-%m-%d %H:%M"
+style = "fg:#9AA0A6"
+format = "[󰃭 $time]($style)"
+
+[git_branch]
+symbol = ""
+style = "fg:#829AB1 bg:#1F2326"
+format = "[ $symbol $branch ]($style)"
+
+[git_status]
+style = "fg:#C88A3B bg:#1F2326"
+format = "[$all_status$ahead_behind]($style)"
+
+[python]
+symbol = ""
+style = "fg:#62A87C"
+format = " [$symbol $version]($style)"
+
+[rust]
+symbol = ""
+style = "fg:#C88A3B"
+format = " [$symbol $version]($style)"
+
+[nodejs]
+symbol = ""
+style = "fg:#4E8B63"
+format = " [$symbol $version]($style)"
+
+[cmd_duration]
+min_time = 2000
+style = "fg:#7D8285"
+format = " [󱦟 $duration]($style)"
+
+[character]
+success_symbol = "[❯](bold #B93937)"
+error_symbol = "[❯](bold #C88A3B)"
+vicmd_symbol = "[❮](bold #62A87C)"

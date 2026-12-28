@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch /boot/limine.conf to keep linux-cachyos-eac hidden from Limine
+
+[Path]
+PathModified=/boot/limine.conf
+Unit=skynet-hide-eac-limine.service
+
+[Install]
+WantedBy=multi-user.target

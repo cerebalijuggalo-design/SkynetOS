@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — Live ISO Rescue & Repair Toolkit"
+echo "================================================================"
+echo ""
+
+if [[ ! -d /run/archiso ]]; then
+  echo "Note: Rescue Toolkit is intended for repairing an installed OS from the Live ISO."
+fi
+
+echo "Detected partitions:"
+lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS
+echo ""
+read -rp "Enter your installed SkynetOS Btrfs root partition (e.g. /dev/nvme0n1p2): " ROOT_PART
+[[ -b "${ROOT_PART}" ]] || { echo "Invalid block device: ${ROOT_PART}"; read -rp "Press Enter..." _; exit 1; }
+
+read -rp "Enter your EFI System Partition (e.g. /dev/nvme0n1p1): " EFI_PART
+[[ -b "${EFI_PART}" ]] || { echo "Invalid block device: ${EFI_PART}"; read -rp "Press Enter..." _; exit 1; }
+
+sudo mkdir -p /mnt/rescue
+echo "==> Mounting Btrfs @ subvolume and EFI partition..."
+sudo mount -o subvol=@,compress=zstd "${ROOT_PART}" /mnt/rescue || sudo mount "${ROOT_PART}" /mnt/rescue
+sudo mkdir -p /mnt/rescue/boot
+sudo mount "${EFI_PART}" /mnt/rescue/boot
+
+echo ""
+echo "Select a repair action:"
+echo "  1) Rebuild initramfs (mkinitcpio -P) & refresh Limine"
+echo "  2) Re-verify & sign Secure Boot files (sbctl sign-all + limine-enroll-config)"
+echo "  3) Hide linux-cachyos-eac from Limine"
+echo "  4) Open interactive arch-chroot shell inside /mnt/rescue"
+echo ""
+read -rp "Choice [1-4]: " act
+
+case "${act}" in
+  1)
+    sudo arch-chroot /mnt/rescue bash -c 'mkinitcpio -P && command -v limine-update >/dev/null && limine-update || true'
+    ;;
+  2)
+    sudo arch-chroot /mnt/rescue bash -c 'sbctl sign-all || true; command -v limine-enroll-config >/dev/null && limine-enroll-config || true; sbctl verify || true'
+    ;;
+  3)
+    sudo arch-chroot /mnt/rescue /usr/local/bin/skynet-hide-eac-limine || true
+    ;;
+  4)
+    sudo arch-chroot /mnt/rescue /bin/bash
+    ;;
+  *)
+    echo "Cancelled."
+    ;;
+esac
+
+echo "==> Unmounting /mnt/rescue..."
+sudo umount -R /mnt/rescue || true
+echo "==> Rescue operation complete."
+read -rp "Press Enter to close..." _

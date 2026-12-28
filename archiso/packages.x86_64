@@ -1,0 +1,327 @@
+# --- Base, ISO Boot, Kernels & Firmware ---
+base
+# --- CachyOS x86-64-v3 Keyring & Mirrorlists ---
+cachyos-keyring
+cachyos-mirrorlist
+cachyos-v3-mirrorlist
+base-devel
+mkinitcpio
+mkinitcpio-archiso
+syslinux
+linux-cachyos-rc
+linux-cachyos-rc-headers
+linux-firmware
+amd-ucode
+btrfs-progs
+snapper
+limine
+limine-snapper-sync
+plymouth
+lz4
+zram-generator
+dkms
+pciutils
+git
+
+# --- VM Guest Integration (auto-activates only in VMs) ---
+qemu-guest-agent
+spice-vdagent
+
+# --- Schedulers & Performance ---
+cachyos-settings
+power-profiles-daemon
+scx-scheds
+scx-tools
+ananicy-cpp
+cachyos-ananicy-rules
+irqbalance
+
+# --- Wayland Compositor, Shell, Greeter & Portals (Direct from CachyOS/Arch Repos) ---
+umbriel
+xdg-desktop-portal
+xdg-desktop-portal-umbriel
+xdg-desktop-portal-gnome
+noctalia
+noctalia-greeter
+greetd
+xorg-xwayland
+xorg-xhost
+gnome-keyring
+polkit
+wdisplays
+wlr-randr
+brightnessctl
+cliphist
+imagemagick
+python
+python-pip
+qt6-wayland
+qt5-wayland
+adw-gtk-theme
+noto-fonts
+ttf-jetbrains-mono-nerd
+
+# --- Audio (PipeWire) ---
+pipewire
+pipewire-alsa
+pipewire-pulse
+pipewire-jack
+wireplumber
+alsa-ucm-conf
+sof-firmware
+
+# --- Graphics & Gaming (Universal Mesa/Vulkan: AMD RADV + Intel Arc + VM) ---
+mesa
+lib32-mesa
+vulkan-radeon
+lib32-vulkan-radeon
+vulkan-swrast
+vulkan-icd-loader
+lib32-vulkan-icd-loader
+cachyos-gaming-applications
+proton-cachyos-slr
+protonup-qt
+protontricks
+gpu-screen-recorder
+sunshine
+steam-devices
+libratbag
+piper
+
+# --- Applications & Package Management ---
+paru
+shelly
+shelly-flatpak-backend
+flatpak
+fuse2
+fuse3
+luciole
+gnome-disk-utility
+gvfs-smb
+gvfs-nfs
+gvfs-dnssd
+kitty
+cage
+gum
+fish
+starship
+zoxide
+fastfetch
+loupe
+papers
+mpv
+zed
+satty
+syncthing
+dosfstools
+mtools
+parted
+efibootmgr
+e2fsprogs
+cryptsetup
+lvm2
+arch-install-scripts
+qt6-imageformats
+qt6-declarative
+qt6-svg
+polkit-qt6
+libpwquality
+squashfs-tools
+rsync
+dmidecode
+gptfdisk
+hwinfo
+upower
+drm-info
+gtk4
+python-gobject
+
+# --- Hardware Monitoring, Control & RGB ---
+lact
+occt
+openrgb
+i2c-tools
+lm_sensors
+coolercontrol
+liquidctl
+
+# --- Networking, 6 GHz Wi-Fi, Bluetooth & Firewall ---
+networkmanager
+iwd
+wireless-regdb
+iw
+bluez
+bluez-utils
+libldac
+libfreeaptx
+cifs-utils
+nfs-utils
+wsdd
+avahi
+nss-mdns
+ufw
+openssh
+sshfs
+bind
+mtr
+nmap
+openbsd-netcat
+tcpdump
+traceroute
+whois
+wget
+net-tools
+wireguard-tools
+tailscale
+
+# --- Native Local AI Runtime ---
+ollama-rocm
+rocm-smi-lib
+
+# --- Verified AUR Packages (automatically built & enabled by fetch-custom-pkgs.sh) ---
+# zen-browser-bin
+# kudu-bin
+# zensmu-bin
+# ryzen_smu-dkms-git
+# tmog-bin
+# thermalright-trcc
+# xpadneo-dkms
+
+# --- SkynetOS Extended Gaming, Resilience, Audio & CLI Suite ---
+mangohud
+lib32-mangohud
+goverlay
+lsfg-vk
+gamescope
+heroic-games-launcher
+snap-pac
+fwupd
+kvantum
+qt5ct
+qt6ct
+whisper-cpp
+ggml-vulkan
+wtype
+easyeffects
+lsp-plugins-lv2
+smartmontools
+btop
+nvtop
+earlyoom
+kanshi
+pacman-contrib
+colord
+ffmpeg
+gst-plugins-base
+gst-plugins-good
+gst-plugins-bad
+gst-plugins-ugly
+gst-libav
+libva-utils
+profile-sync-daemon
+eza
+bat
+ripgrep
+fd
+fzf
+duf
+dust
+udiskie
+exfatprogs
+ntfs-3g
+papirus-icon-theme
+sbctl
+cachyos-rate-mirrors
+nvme-cli
+testdisk
+ethtool
+iperf3
+# bibata-cursor-theme-bin
+# lib32-lsfg-vk
+
+# --- Easy Anti-Cheat (Linux v2) Kernel & Complete Secure Boot Stack ---
+linux-cachyos-eac
+cachyos-eac-signing-key
+systemd-boot-cachyos-signed
+sbsigntools
+tpm2-tools
+# limine-mkinitcpio-hook (installed on first boot by skynet-firstboot-system once FAT32 ESP is mounted)
+
+# --- Design Fonts, Snapshots GUI, Printing/Scanning, Vision AI & TTS ---
+inter-font
+ttf-ibm-plex
+noto-fonts-emoji
+otf-font-awesome
+font-manager
+btrfs-assistant
+cups
+cups-browsed
+sane
+sane-airscan
+grim
+slurp
+espeak-ng
+
+# --- Skye Net PostgreSQL + pgvector Persistent Memory Vault ---
+postgresql
+pgvector
+python-psycopg
+
+# SkynetOS Quality-of-Life CLI & Wayland Utilities
+thefuck
+yazi
+hyprpicker
+wl-clipboard
+pavucontrol
+yad
+zenity
+
+# Universal Media Playback & GVfs SMB support for Luciole
+gvfs
+vlc
+vlc-plugins-all
+
+# Daily Driver Browser, Archives & Bluetooth GUI
+zen-browser-bin
+unzip
+zip
+7zip
+unrar
+file-roller
+blueman
+hunspell-en_us
+gnome-calculator
+
+# --- Creator, Dev & QoL Additions (Night-Light, Kernel Manager, OBS, Lazygit, Docker) ---
+wlsunset
+cachyos-kernel-manager
+obs-studio
+lazygit
+docker
+docker-compose
+docker-buildx
+remmina
+# --- Remote Desktop Plugins, SMB CLI & Sysadmin Troubleshooting ---
+freerdp
+libvncserver
+smbclient
+usbutils
+lsof
+strace
+lshw
+sysstat
+
+# --- Complete Vulkan Layers, Diagnostics & CachyOS Wine/Proton Meta ---
+cachyos-gaming-meta
+vulkan-tools
+vulkan-mesa-layers
+lib32-vulkan-mesa-layers
+
+# --- OBS Virtual Cam, Android/VR Headset ADB & Card Readers ---
+v4l2loopback-dkms
+android-tools
+android-udev
+gvfs-mtp
+gvfs-gphoto2
+pcsclite
+ccid

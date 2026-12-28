@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+if grep -qw 'skynet.rescue=1' /proc/cmdline 2>/dev/null; then
+  clear
+  if command -v gum >/dev/null 2>&1; then
+    gum style       --border double       --border-foreground "#B93937"       --foreground "#E4E6E8"       --background "#010101"       --padding "1 3"       --margin "0 0 1 0"       --bold       "SKYNETOS // RESCUE ENVIRONMENT"       "Installer skipped — full live dark-mode terminal ready."
+  else
+    echo "=== SKYNETOS // RESCUE ENVIRONMENT ==="
+  fi
+  echo "Quick tools:"
+  echo "  sudo skynet-rescue        — Btrfs snapshot, Limine & Secure Boot repair menu"
+  echo "  sudo skynetos-install     — Launch the SkynetOS terminal installer anytime"
+  echo "  nmtui                     — Configure Wi-Fi / Ethernet"
+  echo "  lsblk / btrfs / arch-chroot — Direct disk & system recovery"
+  echo
+  exec bash -l
+fi
+
+while true; do
+  clear
+  sudo -E /usr/local/bin/skynetos-install
+  rc=$?
+  echo
+  if [[ "${rc}" -eq 0 ]]; then
+    echo "Installer exited cleanly."
+  else
+    echo "Installer exited with code ${rc}."
+    if [[ -s /tmp/skynetos-install.log ]]; then
+      echo "--- Last 25 lines of /tmp/skynetos-install.log ---"
+      tail -n 25 /tmp/skynetos-install.log
+      echo "--------------------------------------------------"
+    fi
+  fi
+  echo
+  read -rp "Press [Enter] to relaunch installer, or type 'shell' for a bash prompt: " ans
+  if [[ "${ans,,}" == "shell" ]]; then
+    bash -l
+  fi
+done

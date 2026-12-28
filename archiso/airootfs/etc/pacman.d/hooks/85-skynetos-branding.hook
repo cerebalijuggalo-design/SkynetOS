@@ -1,0 +1,12 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+Target = plymouth
+Target = linux-cachyos-rc
+
+[Action]
+Description = Applying SkynetOS identity and Plymouth theme before initramfs generation...
+When = PostTransaction
+Exec = /usr/bin/bash /usr/local/bin/skynetos-apply-branding

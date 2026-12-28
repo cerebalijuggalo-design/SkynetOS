@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Initializes local-only PostgreSQL (127.0.0.1 / Unix socket) + skye_vault database for Skye Net
+PGDATA="/var/lib/postgres/data"
+READY_MARKER="/var/lib/postgres/.skye_vault_ready"
+TARGET_USER="${1:-${SUDO_USER:-}}"
+
+if [[ -z "${TARGET_USER}" || "${TARGET_USER}" == "root" ]]; then
+  TARGET_USER="$(awk -F: '$3>=1000 && $3<60000 && $1!="nobody" && $1!="liveuser"{print $1; exit}' /etc/passwd || true)"
+fi
+
+if [[ ! -s "${PGDATA}/PG_VERSION" ]]; then
+  echo "==> Initializing PostgreSQL data cluster in ${PGDATA}..."
+  mkdir -p "${PGDATA}"
+  chown -R postgres:postgres /var/lib/postgres
+  su - postgres -c "initdb --locale=C.UTF-8 --encoding=UTF8 -D '${PGDATA}'"
+fi
+
+# Bind strictly to localhost (never expose Skye Net's vault to LAN)
+if [[ -f "${PGDATA}/postgresql.conf" ]]; then
+  sed -i "s/^#*listen_addresses.*/listen_addresses = 'localhost'/" "${PGDATA}/postgresql.conf"
+fi
+
+# If running inside a chroot (post-install chroot), enable services and defer DB/extension creation to first boot
+if [[ ! -d /run/systemd/system ]]; then
+  systemctl enable postgresql.service skye-vault-init.service || true
+  echo "==> Chroot detected: PostgreSQL cluster initialized; skye_vault schema will finish on first boot."
+  exit 0
+fi
+
+systemctl enable --now postgresql.service || true
+
+# Wait briefly for PostgreSQL socket to become ready
+for _ in $(seq 1 15); do
+  if su - postgres -c "pg_isready -q" 2>/dev/null; then
+    break
+  fi
+  sleep 1
+done
+
+# Create local peer-authenticated role & skye_vault database with pgcrypto + pgvector
+if [[ -n "${TARGET_USER}" && "${TARGET_USER}" != "root" ]]; then
+  su - postgres -c "psql -tc \"SELECT 1 FROM pg_roles WHERE rolname='${TARGET_USER}'\" | grep -q 1 || createuser -s '${TARGET_USER}'" || true
+fi
+su - postgres -c "psql -tc \"SELECT 1 FROM pg_database WHERE datname='skye_vault'\" | grep -q 1 || createdb ${TARGET_USER:+-O ${TARGET_USER}} skye_vault" || true
+su - postgres -c "psql -d skye_vault -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto;'" || true
+su - postgres -c "psql -d skye_vault -c 'CREATE EXTENSION IF NOT EXISTS vector;'" || true
+
+touch "${READY_MARKER}"
+echo "==> PostgreSQL skye_vault ready (localhost-only, pgcrypto + pgvector enabled)."

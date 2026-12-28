@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — On-Demand SMB / Unraid Share Automount Wizard"
+echo "================================================================"
+echo "Configures x-systemd.automount so boot never hangs if the NAS is offline."
+echo ""
+
+SERVER="$(gum input --placeholder "192.168.1.50 or tower.local" --prompt "NAS Host / IP: ")"
+SHARE="$(gum input --placeholder "Share" --prompt "SMB Share Name: ")"
+MOUNT_DIR="$(gum input --value "/mnt/Share" --prompt "Local Mount Path: ")"
+SMB_USER="$(gum input --placeholder "username (blank for guest)" --prompt "SMB Username: ")"
+SMB_PASS=""
+if [[ -n "${SMB_USER}" ]]; then
+  SMB_PASS="$(gum input --password --prompt "SMB Password: ")"
+fi
+
+[[ -n "${SERVER}" && -n "${SHARE}" && -n "${MOUNT_DIR}" ]] || { echo "Cancelled."; exit 0; }
+
+sudo mkdir -p "${MOUNT_DIR}" /etc/skynetos
+CRED_OPT="guest"
+if [[ -n "${SMB_USER}" ]]; then
+  CRED_FILE="/etc/skynetos/smb-${SHARE}.cred"
+  printf 'username=%s\npassword=%s\n' "${SMB_USER}" "${SMB_PASS}" | sudo tee "${CRED_FILE}" >/dev/null
+  sudo chmod 600 "${CRED_FILE}"
+  CRED_OPT="credentials=${CRED_FILE}"
+fi
+
+UID_NUM="$(id -u)"
+GID_NUM="$(id -g)"
+FSTAB_LINE="//${SERVER}/${SHARE} ${MOUNT_DIR} cifs ${CRED_OPT},uid=${UID_NUM},gid=${GID_NUM},iocharset=utf8,vers=3.0,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=300,x-systemd.device-timeout=10 0 0"
+
+if grep -Fq " ${MOUNT_DIR} " /etc/fstab; then
+  echo "An entry for ${MOUNT_DIR} already exists in /etc/fstab. Review /etc/fstab manually."
+  exit 1
+fi
+
+echo "${FSTAB_LINE}" | sudo tee -a /etc/fstab >/dev/null
+sudo systemctl daemon-reload
+echo ""
+echo "Automount configured for //${SERVER}/${SHARE} -> ${MOUNT_DIR}."
+echo "Accessing ${MOUNT_DIR} will mount the share automatically on demand."

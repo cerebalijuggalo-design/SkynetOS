@@ -1,0 +1,13 @@
+[Unit]
+Description=Skye Net PostgreSQL Vault First-Boot Setup
+After=postgresql.service
+Requires=postgresql.service
+ConditionPathExists=!/var/lib/postgres/.skye_vault_ready
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/skye-vault-init-pg
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

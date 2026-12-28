@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Installs & configures SkynetOS local AI stack under /opt/skynetos-ai:
+# Hermes Agent, Kokoro-82M FastAPI TTS, Whisper.cpp base.en model, VRAM-aware Ollama models, and skynetos-tools plugin.
+
+TARGET_USER="${SUDO_USER:-$(logname 2>/dev/null || true)}"
+TARGET_HOME="$(getent passwd "${TARGET_USER}" 2>/dev/null | cut -d: -f6 || echo "${HOME}")"
+
+echo "==> Bootstrapping SkynetOS AI & hardware extras..."
+mkdir -p /opt/skynetos-ai
+python3 -m venv /opt/skynetos-ai/venv
+/opt/skynetos-ai/venv/bin/pip install --upgrade pip
+
+echo "==> Installing Hermes Agent..."
+/opt/skynetos-ai/venv/bin/pip install "git+https://github.com/NousResearch/hermes-agent.git" || true
+ln -sf /opt/skynetos-ai/venv/bin/hermes /usr/local/bin/hermes || true
+
+echo "==> Cloning Kokoro-82M FastAPI (CPU-first TTS on 127.0.0.1:8880)..."
+if [[ ! -d /opt/skynetos-ai/kokoro-fastapi ]]; then
+  git clone --depth=1 https://github.com/remsky/Kokoro-FastAPI.git /opt/skynetos-ai/kokoro-fastapi || true
+fi
+if [[ -f /opt/skynetos-ai/kokoro-fastapi/requirements.txt ]]; then
+  /opt/skynetos-ai/venv/bin/pip install -r /opt/skynetos-ai/kokoro-fastapi/requirements.txt || true
+fi
+systemctl daemon-reload || true
+systemctl enable --now kokoro-tts.service 2>/dev/null || true
+
+echo "==> Downloading Whisper.cpp ggml-base.en.bin for offline dictation..."
+WHISPER_DIR="${TARGET_HOME}/.local/share/whisper"
+mkdir -p "${WHISPER_DIR}"
+if [[ ! -f "${WHISPER_DIR}/ggml-base.en.bin" ]]; then
+  curl -fL --retry 3 -o "${WHISPER_DIR}/ggml-base.en.bin" \
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin" || true
+fi
+[[ -n "${TARGET_USER}" ]] && chown -R "${TARGET_USER}:${TARGET_USER}" "${WHISPER_DIR}" 2>/dev/null || true
+
+echo "==> Pulling VRAM-aware local Ollama models (chat/code + vision + embeddings)..."
+if command -v ollama >/dev/null 2>&1; then
+  systemctl enable --now ollama.service 2>/dev/null || true
+  VRAM_BYTES=0
+  for f in /sys/class/drm/card*/device/mem_info_vram_total; do
+    [[ -r "${f}" ]] && VRAM_BYTES="$(cat "${f}")" && break
+  done
+  VRAM_GB=$(( VRAM_BYTES / 1073741824 ))
+  if [[ "${VRAM_GB}" -ge 20 ]]; then
+    CHAT_MODEL="qwen2.5-coder:14b"
+  elif [[ "${VRAM_GB}" -ge 12 ]]; then
+    CHAT_MODEL="qwen2.5-coder:7b"
+  else
+    CHAT_MODEL="qwen2.5-coder:3b"
+  fi
+  echo "    Detected ${VRAM_GB} GB VRAM -> pulling ${CHAT_MODEL}, moondream (vision), nomic-embed-text (vault)..."
+  ollama pull "${CHAT_MODEL}" || true
+  ollama pull moondream || true
+  ollama pull nomic-embed-text || true
+fi
+
+echo "==> Auto-enabling native skynetos-tools Hermes plugin..."
+if [[ -n "${TARGET_USER}" && "${TARGET_USER}" != "root" ]] && command -v hermes >/dev/null 2>&1; then
+  runuser -u "${TARGET_USER}" -- hermes plugins enable skynetos-tools 2>/dev/null || true
+  runuser -u "${TARGET_USER}" -- hermes plugins doctor 2>/dev/null || true
+fi
+
+echo "==> Cloning lian-li-linux (SL V2 controller)..."
+if [[ ! -d /opt/skynetos-ai/lian-li-linux ]]; then
+  git clone --depth=1 https://github.com/sgtaziz/lian-li-linux.git /opt/skynetos-ai/lian-li-linux || true
+fi
+
+echo "==> Syncing OS manifest..."
+/usr/local/bin/skynet-manifest-sync 2>/dev/null || true
+
+echo "==> Bootstrap complete. Run 'hermes' or 'skynet-ai-status' to launch Skye Net."

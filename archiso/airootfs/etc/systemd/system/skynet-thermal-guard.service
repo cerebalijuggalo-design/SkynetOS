@@ -1,0 +1,6 @@
+[Unit]
+Description=SkynetOS Thermal Threshold Guard
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/skynet-thermal-guard

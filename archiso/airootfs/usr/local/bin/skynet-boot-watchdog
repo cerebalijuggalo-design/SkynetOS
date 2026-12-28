@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Skye Net Smart Boot Watchdog — completely silent on clean boots; alerts calmly only on real failures
+sleep 6
+FAILED="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd ', ' - || true)"
+if [[ -n "${FAILED}" ]]; then
+  MSG="System fault detected on boot: ${FAILED}. Open Mod+A or run skynet-diagnose-crash to inspect."
+  if command -v noctalia >/dev/null 2>&1; then
+    noctalia msg notification-show "Skye Net — System Alert" "${MSG}" >/dev/null 2>&1 || true
+  fi
+  if [[ -x /usr/local/bin/skynet-speak ]]; then
+    /usr/local/bin/skynet-speak "Heads up. A system service failed to start on boot: ${FAILED}. Ready to diagnose when you are." &
+  fi
+fi

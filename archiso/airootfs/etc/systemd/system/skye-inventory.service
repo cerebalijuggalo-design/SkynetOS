@@ -1,0 +1,11 @@
+[Unit]
+Description=Skye Net Autonomous Self, LAN & Vault Discovery
+After=NetworkManager.service postgresql.service skye-vault-init.service
+ConditionPathExists=!/run/archiso
+
+[Service]
+Type=oneshot
+Slice=ai.slice
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/skye-inventory

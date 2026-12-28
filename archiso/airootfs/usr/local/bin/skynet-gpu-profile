@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS One-Click GPU, Ryzen amd_pstate EPP & X3D Profile Switcher (quiet | balanced | performance)
+PROFILE="${1:-balanced}"
+
+case "${PROFILE}" in
+  quiet)
+    command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl set power-saver || true
+    EPP="power"
+    DPM="low"
+    ;;
+  balanced)
+    command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl set balanced || true
+    EPP="balance_performance"
+    DPM="auto"
+    ;;
+  performance)
+    command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl set performance || true
+    EPP="performance"
+    DPM="high"
+    ;;
+  *)
+    echo "Usage: skynet-gpu-profile [quiet|balanced|performance]" >&2
+    exit 1
+    ;;
+esac
+
+# Apply Ryzen 5000+ amd_pstate Energy Performance Preference (EPP)
+for epp_file in /sys/devices/system/cpu/cpufreq/policy*/energy_performance_preference; do
+  [[ -w "${epp_file}" ]] && echo "${EPP}" > "${epp_file}" 2>/dev/null || true
+done
+
+# Apply AMD GPU sysfs performance level when writable
+for card in /sys/class/drm/card*/device/power_dpm_force_performance_level; do
+  [[ -w "${card}" ]] && echo "${DPM}" > "${card}" 2>/dev/null || true
+done
+
+command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skynet GPU & Ryzen Profile" "Switched profile to: ${PROFILE^^} (EPP: ${EPP})" >/dev/null 2>&1 || true
+echo "==> Active GPU/Ryzen profile: ${PROFILE} (EPP=${EPP}, DPM=${DPM})"

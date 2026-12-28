@@ -1,0 +1,15 @@
+{
+  "output": {
+    "blocklist": [],
+    "equalizer#0": {
+      "balance": 0.0,
+      "bypass": true,
+      "input-gain": 0.0,
+      "mode": "IIR",
+      "num-bands": 4,
+      "output-gain": 0.0,
+      "split-channels": false
+    },
+    "plugins_order": ["equalizer#0"]
+  }
+}

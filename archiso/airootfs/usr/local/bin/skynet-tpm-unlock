@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — LUKS2 TPM2 Auto-Unlock Wizard"
+echo "================================================================"
+echo ""
+
+if [[ ! -c /dev/tpmrm0 ]]; then
+  echo "No TPM 2.0 device (/dev/tpmrm0) detected. Enable AMD fTPM / Intel PTT in BIOS first."
+  read -rp "Press Enter to close..." _
+  exit 1
+fi
+
+LUKS_DEVS="$(lsblk -nrpo NAME,FSTYPE | awk '$2=="crypto_LUKS"{print $1}')"
+if [[ -z "${LUKS_DEVS}" ]]; then
+  echo "No LUKS2 encrypted partitions detected on this system."
+  echo "(TPM2 auto-unlock applies when you enable disk encryption during installation.)"
+  read -rp "Press Enter to close..." _
+  exit 0
+fi
+
+echo "Detected LUKS2 partition(s):"
+echo "${LUKS_DEVS}"
+echo ""
+echo "This enrolls your TPM 2.0 chip (PCR 0 + PCR 7 Secure Boot state) so your"
+echo "encrypted drive unlocks automatically on boot while keeping your recovery passphrase."
+read -rp "Enroll TPM2 auto-unlock now? [Y/n] " ans
+if [[ "${ans,,}" == "n" || "${ans,,}" == "no" ]]; then
+  exit 0
+fi
+
+for dev in ${LUKS_DEVS}; do
+  echo "==> Enrolling TPM2 on ${dev}..."
+  sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+7 "${dev}"
+done
+
+echo ""
+echo "==> Done! Your LUKS2 volume(s) are now bound to TPM2 PCR 0+7."
+read -rp "Press Enter to close..." _

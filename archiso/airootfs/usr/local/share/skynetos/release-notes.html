@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SkynetOS 1.0.0 — Official Release Notes &amp; Architecture Guide</title>
+<style>
+  :root {
+    --bg: #010101;
+    --surface: #090A0A;
+    --surface-2: #121416;
+    --border: #1F2326;
+    --border-accent: #48201F;
+    --text: #E4E6E8;
+    --muted: #9AA0A6;
+    --crimson: #B93937;
+    --crimson-bright: #D64541;
+    --emerald: #4E8B63;
+    --amber: #C88A3B;
+    --teal: #5C8D89;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(circle at 18% 0%, #1A0B0B 0%, var(--bg) 42%);
+    color: var(--text);
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    line-height: 1.55;
+    padding: 36px 20px 64px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  header {
+    background: linear-gradient(135deg, #14090A 0%, var(--surface) 65%);
+    border: 1px solid var(--border-accent);
+    border-radius: 14px;
+    padding: 32px 34px;
+    margin-bottom: 22px;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.65);
+  }
+  .eyebrow {
+    font-family: "JetBrainsMono Nerd Font", ui-monospace, SFMono-Regular, monospace;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--crimson-bright);
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-size: 36px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+  }
+  .lead {
+    color: var(--muted);
+    font-size: 15.5px;
+    max-width: 820px;
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .badge {
+    font-family: "JetBrainsMono Nerd Font", ui-monospace, monospace;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .badge.accent {
+    border-color: var(--crimson);
+    background: #1F0E0E;
+    color: #FFFFFF;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+  }
+  .stat-val {
+    font-family: "JetBrainsMono Nerd Font", ui-monospace, monospace;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--crimson-bright);
+  }
+  .stat-lbl {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  section { margin-top: 30px; }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+  }
+  h2 {
+    font-size: 19px;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+  .sec-tag {
+    font-family: "JetBrainsMono Nerd Font", ui-monospace, monospace;
+    font-size: 11.5px;
+    color: var(--crimson-bright);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    transition: border-color 0.15s ease;
+  }
+  .card:hover { border-color: var(--border-accent); }
+  .feat {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #FFFFFF;
+    margin-bottom: 6px;
+  }
+  .feat code {
+    font-family: "JetBrainsMono Nerd Font", ui-monospace, monospace;
+    font-size: 12.2px;
+    color: var(--crimson-bright);
+    background: #170C0C;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-weight: 500;
+  }
+  .help {
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  .help strong { color: var(--text); font-weight: 600; }
+  .kbd-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .kbd-item { font-size: 13px; color: var(--muted); }
+  kbd {
+    font-family: "JetBrainsMono Nerd Font", ui-monospace, monospace;
+    font-size: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-accent);
+    color: #FFFFFF;
+    padding: 2px 6px;
+    border-radius: 5px;
+    margin-right: 6px;
+  }
+  footer {
+    margin-top: 38px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">SKYNETOS // OFFICIAL RELEASE NOTES &amp; ARCHITECTURE GUIDE</div>
+    <h1>SkynetOS 1.0.0</h1>
+    <p class="lead">
+      A custom-engineered Arch &amp; CachyOS (<code>x86-64-v3</code>) Wayland workstation built specifically for bare-metal AMD Ryzen 5000+ (Zen 3/4/5) and AMD Radeon systems—combining 51 purpose-built system utilities, low-latency gaming, color-accurate design tooling, a governed local-first AI stack, and instant Btrfs snapshot recovery.
+    </p>
+    <div class="badges">
+      <span class="badge accent">Version 1.0.0</span>
+      <span class="badge">CachyOS x86-64-v3 Base</span>
+      <span class="badge">Umbriel + Noctalia v5</span>
+      <span class="badge">Pure RADV + lsfg-vk + OptiScaler</span>
+      <span class="badge">Skye Net Local AI</span>
+      <span class="badge">Btrfs + Limine Snapshots</span>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-val">51</div>
+      <div class="stat-lbl">Custom SkynetOS utilities in <code>/usr/local/bin</code></div>
+    </div>
+    <div class="stat">
+      <div class="stat-val">4-in-1</div>
+      <div class="stat-lbl">CachyOS, AUR, Flatpak &amp; AppImage ready out of the box</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val">100% Local</div>
+      <div class="stat-lbl">Whisper, Kokoro-82M TTS, Ollama &amp; pgvector vault</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val">Zero Conflict</div>
+      <div class="stat-lbl">Dedicated LACT GPU vs. CoolerControl fan ownership</div>
+    </div>
+  </div>
+
+  <section>
+    <div class="sec-head">
+      <h2>1. Kernel, CPU, Memory &amp; Power Optimizations</h2>
+      <span class="sec-tag">Ryzen Zen 3/4/5</span>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="feat">CachyOS <code>x86-64-v3</code> Optimized Packages</div>
+        <div class="help"><strong>How it helps:</strong> Prioritizes AVX2/FMA/LTO-compiled binaries across the entire OS while reporting <code>ID=cachyos</code> so third-party tools and hardware utilities stay 100% compatible.</div>
+      </div>
+      <div class="card">
+        <div class="feat"><code>scx_loader</code> + <code>ananicy-cpp</code> + <code>irqbalance</code></div>
+        <div class="help"><strong>How it helps:</strong> Pairs modern <code>sched_ext</code> BPF scheduling with automatic process nice-level rules and balanced hardware IRQs for consistently smooth 1% low frame times and responsive UI under load.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Unified Profile &amp; X3D Switchers (<code>skynet-gpu-profile</code>, <code>skynet-x3d-mode</code>)</div>
+        <div class="help"><strong>How it helps:</strong> One-click <code>quiet</code> / <code>balanced</code> / <code>performance</code> profiles coordinating GPU, Ryzen <code>amd_pstate</code> EPP, and X3D V-Cache CCD preference (cache vs. frequency), backed by <code>ryzen_smu</code>.</div>
+      </div>
+      <div class="card">
+        <div class="feat">ZRAM Swap, <code>vm.max_map_count</code> &amp; Browser RAM Sync (<code>psd</code>)</div>
+        <div class="help"><strong>How it helps:</strong> Uses compressed 100%-RAM ZRAM swap (<code>swappiness=100</code>, <code>page-cluster=0</code>), raises <code>max_map_count</code> to 2.14B for Proton games, and runs browser profiles in RAM via <code>psd.service</code> for instant speed and lower SSD wear.</div>
+      </div>
+      <div class="card">
+        <div class="feat">THP (<code>madvise</code>) + KSM + <code>earlyoom</code></div>
+        <div class="help"><strong>How it helps:</strong> Cuts TLB misses during gaming and LLM inference, deduplicates identical memory pages automatically, and prevents out-of-memory hard freezes before the desktop locks up.</div>
+      </div>
+      <div class="card">
+        <div class="feat"><code>split_lock_mitigate=0</code> &amp; Per-Drive I/O Schedulers</div>
+        <div class="help"><strong>How it helps:</strong> Prevents micro-stutters in Windows/Proton games that emit split locks, and automatically assigns <code>none</code> to NVMe, <code>mq-deadline</code> to SATA SSDs, and <code>bfq</code> to spinning disks.</div>
+      </div>
+      <div class="card">
+        <div class="feat">AI-Safe Suspend Hook &amp; Smart Sleep Inhibitor</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynetos-sleep.sh</code> evicts Ollama models and pauses Kokoro TTS before suspend with an AM4/ZenSMU resume settle window, while <code>skynet-inhibit-guard</code> blocks idle sleep during pacman updates, AI runs, or gaming.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Clean Cooling &amp; Peripheral Rules</div>
+        <div class="help"><strong>How it helps:</strong> LACT (<code>lactd</code>) owns AMD GPU clocks/fans exclusively while <code>coolercontrold</code> + <code>liquidctl</code> manage CPU/AIO/case fans. USB HID and audio DAC autosuspend are disabled, and Lian Li SL V2 <code>hidraw</code> permissions work out of the box.</div>
+      <div class="card">
+        <div class="feat">Zen 3+ Native AUR Compilation (<code>makepkg.conf.d</code>)</div>
+        <div class="help"><strong>How it helps:</strong> Configures <code>skynetos-zen3.conf</code> with <code>x86-64-v3</code> / Zen 3+ compiler flags so any AUR package you build with <code>paru</code> or <code>shelly</code> matches CachyOS's native binary performance.</div>
+      </div>
+      <div class="card">
+        <div class="feat">USB Anti-Suspend &amp; Fast Shutdown (<code>65-skynetos-usb-nopm.rules</code>)</div>
+        <div class="help"><strong>How it helps:</strong> Disables USB autosuspend for mice, keyboards, DACs, and gamepads so peripherals never stutter or wake late, while <code>10-skynetos-fast-shutdown.conf</code> trims systemd stop timeouts to prevent 90-second hangs.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Automated Btrfs Maintenance (<code>skynet-btrfs-balance.timer</code>)</div>
+        <div class="help"><strong>How it helps:</strong> Periodically balances Btrfs metadata and data chunks in the background so your NVMe stays fast and avoids out-of-metadata-space stalls over months of snapshots.</div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>2. AMD Radeon Gaming &amp; Frame-Gen Stack</h2>
+      <span class="sec-tag">Pure RADV + Wayland</span>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="feat">RADV + 12 GB Shader Cache + <code>ppfeaturemask</code></div>
+        <div class="help"><strong>How it helps:</strong> Locks Vulkan to Mesa RADV with a 12 GB persistent shader cache and <code>amdgpu.ppfeaturemask=0xffffffff</code>, slashing shader stutter and unlocking full LACT voltage/clock/fan tuning.</div>
+      </div>
+      <div class="card">
+        <div class="feat"><code>PROTON_USE_NTSYNC=1</code> &amp; Native Proton Wayland</div>
+        <div class="help"><strong>How it helps:</strong> Loads the kernel <code>ntsync</code> module and enables native Wayland + DXVK state caching for lower input latency and higher CPU-bound FPS in DirectX titles.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Lossless Scaling (<code>lsfg-vk</code>) &amp; OptiScaler Sync</div>
+        <div class="help"><strong>How it helps:</strong> Ships both 64-bit and 32-bit <code>lsfg-vk</code> Vulkan frame generation plus <code>skynet-optiscaler-sync</code> and <code>PROTON_FSR4_RDNA3_UPGRADE=1</code> for modern upscaling and frame-gen across your library.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Auto HDR/VRR &amp; Gamescope Wrapper</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynet-display-autotune</code> configures native resolution, max refresh rate, VRR, and HDR only on HDR-capable displays; <code>skynet-hdr-launch</code> launches games in a native-res HDR + VRR Gamescope session.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Battle Mode (<code>Mod+F12</code>) &amp; VRAM Arbiter</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynet-vram-arbiter</code> automatically evicts Ollama models whenever Steam, Proton, Heroic, Gamescope, or OCCT launches so games get 100% VRAM; Battle Mode pauses Syncthing and silences notifications.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Signed EAC Dual-Kernel &amp; Secure Boot</div>
+        <div class="help"><strong>How it helps:</strong> Dedicated Secure-Boot-signed <code>linux-cachyos-eac</code> kernel boots on demand via <code>eac-boot</code> (<code>systemd-boot</code>, hidden from Limine via <code>skynet-hide-eac-limine</code>) with <code>skynet-eac-setup</code> and <code>skynet-status-pill</code> alerts.</div>
+      </div>
+      <div class="card">
+        <div class="feat">GE-Proton Manager, Shader Cleaner &amp; Decky Loader</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynet-proton-update</code> fetches the latest GE-Proton release, <code>skynet-proton-tune</code> tunes launch flags, <code>skynet-clean-shaders</code> clears bloated Steam shader caches, and <code>skynet-install-decky</code> installs Decky Loader in one click.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Controller Watcher &amp; <code>xpadneo-dkms</code></div>
+        <div class="help"><strong>How it helps:</strong> <code>skynet-controller-watch</code> gives clean battery and connection notifications for Xbox, DualSense, DualShock, 8BitDo, and Switch controllers with full Bluetooth Xbox rumble support built in.</div>
+      <div class="card">
+        <div class="feat">Low-Latency PipeWire, Pop-Free Audio &amp; Custom Sound Cues</div>
+        <div class="help"><strong>How it helps:</strong> Ships <code>10-skynetos-lowlatency.conf</code>, realtime audio limits (<code>99-skynetos-rt.conf</code>), and <code>skynetos-audio.conf</code> (disabling codec power-save clicks/pops), paired with 4 EasyEffects presets and custom SkynetOS WAV cues (<code>boot-ready</code>, <code>battle-on</code>, <code>battle-off</code>, <code>notify</code>).</div>
+      </div>
+      <div class="card">
+        <div class="feat">Pre-Tuned AMD <code>MangoHud.conf</code></div>
+        <div class="help"><strong>How it helps:</strong> Delivers a clean, low-clutter performance overlay pre-configured for AMD CPU/GPU temps, frametime graphs, and VRAM usage right out of the box.</div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>3. Desktop, Visual Identity &amp; Design Workflow</h2>
+      <span class="sec-tag">SkynetMatrix UI</span>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="feat">Umbriel + Noctalia v5 Floating Glass Top Bar</div>
+        <div class="help"><strong>How it helps:</strong> Clean floating glass bar (launcher, workspaces, taskbar, centered clock, tray, volume, notifications) with zero dock or hot-corner clutter and Noctalia's built-in dark-mode Polkit agent.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Custom SkynetMatrix Theme, 5 Live Accents &amp; Custom Wallpapers</div>
+        <div class="help"><strong>How it helps:</strong> Synchronizes GTK3, GTK4 (<code>adw-gtk3-dark</code>), Qt5/Qt6 (<code>qt5ct</code>/<code>qt6ct</code>), Zed, Kitty, btop, and Noctalia into one obsidian palette—and <code>skynet-theme-switch</code> swaps Crimson, Cyan, Amber, Emerald, or Monochrome accents live across every app.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Automatic ICC Color Profiles &amp; Audio EQ Presets</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynet-icc-load</code> applies calibrated monitor ICC profiles automatically on login for graphic design accuracy, while <code>skynet-audio-preset</code> switches EasyEffects EQ profiles cleanly.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Multi-Monitor Wallpapers, Quake Terminal &amp; Control Center</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynetos-apply-wallpaper</code> auto-matches aspect ratios across displays, <code>Mod+`</code> drops a Quake-style Kitty terminal, and <code>skynetos-hello</code> puts EAC, AI, Gaming, Theme, and Storage controls in one native GTK4 hub.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Fish + Starship Prompt &amp; Custom Boot Branding</div>
+        <div class="help"><strong>How it helps:</strong> Starship shows <code>user@host</code>, full readable paths, git status, and date/time alongside modern Rust CLI tools (<code>eza</code>, <code>bat</code>, <code>rg</code>, <code>fd</code>, <code>zoxide</code>, <code>fzf</code>, <code>duf</code>, <code>dust</code>), backed by a custom Plymouth Targeting Reticle splash, Limine Targeting Matrix theme, and 3D Razor PCB Fastfetch logo.</div>
+      <div class="card">
+        <div class="feat">12-Frame Animated Plymouth Splash &amp; Persistent Branding Hook</div>
+        <div class="help"><strong>How it helps:</strong> Boots through a custom targeting-reticle Plymouth animation, while <code>85-skynetos-branding.hook</code> preserves <code>SkynetOS 1.0.0</code> identity across package updates while reporting <code>ID=cachyos</code> for upstream repo and tool compatibility.</div>
+      </div>
+      <div class="card">
+        <div class="feat">5-Aspect Auto-Wallpapers, <code>??.fish</code> AI Helper &amp; Seamless Keyring</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynetos-apply-wallpaper</code> matches 16:9 4K, 16:10, 21:9, 32:9, and portrait art to each monitor; Fish includes the <code>??</code> natural-language command helper; and a pre-configured default keyring eliminates repeated login pop-ups.</div>
+      <div class="card">
+        <div class="feat">Luciole Native Wayland File Manager (<code>Mod+E</code>)</div>
+        <div class="help"><strong>How it helps:</strong> Replaces Nautilus with Noctalia's native Wayland <strong>Luciole</strong> file manager featuring fast previews, tabs, split view, Miller columns, and full GVfs Trash/SMB/SFTP network share support.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Universal Video &amp; Music Playback (<code>VLC</code> + <code>mpv</code> + Full Codecs)</div>
+        <div class="help"><strong>How it helps:</strong> Ships <code>vlc</code> with <code>vlc-plugins-all</code>, <code>mpv</code>, <code>ffmpeg</code>, and the full GStreamer plugin stack so every video and audio format (MKV, AV1, HEVC, FLAC, Opus, DVD/Blu-ray, SMB/network streams) plays out of the box.</div>
+      <div class="card">
+        <div class="feat">Daily-Driver Ready: Zen Browser, Full Archive Suite, Blueman &amp; Smart Defaults</div>
+        <div class="help"><strong>How it helps:</strong> Ships <strong>Zen Browser</strong> (<code>zen-browser-bin</code> from CachyOS repo), <code>unzip</code>/<code>zip</code>/<code>7zip</code>/<code>unrar</code> + <code>file-roller</code>, <code>blueman</code> Bluetooth manager, and pre-wired <code>mimeapps.list</code> defaults (Luciole, Zen, Papers, Loupe, VLC, File Roller, Zed) so every file opens cleanly on day one.</div>
+      </div>
+      </div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>4. Local-First AI, Voice &amp; Governance (Skye Net)</h2>
+      <span class="sec-tag">Private &amp; Audited</span>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="feat">Tier-3 Scavenger <code>ai.slice</code> for Ollama</div>
+        <div class="help"><strong>How it helps:</strong> Confines Ollama to low CPU/IO priority (<code>CPUWeight=20</code>, <code>Nice=15</code>, <code>MemoryHigh=65%</code>) with Flash Attention and Q4_0 KV cache so local LLMs stay fast without starving your desktop or games.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Whisper Dictation, Voice Chat, Wake Word &amp; Vision AI</div>
+        <div class="help"><strong>How it helps:</strong> Push-to-talk dictation (<code>Mod+V</code>) types into any app, continuous voice chat (<code>Mod+Shift+V</code>) pairs Whisper + Ollama + local Kokoro-82M TTS (<code>skynet-speak</code>), <code>skynet-wake</code> listens locally for "Hey Skye", and <code>Mod+Shift+A</code> analyzes any screen region.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Autonomous Self, LAN &amp; Household Discovery (<code>skye-inventory</code>)</div>
+        <div class="help"><strong>How it helps:</strong> Runs politely in <code>ai.slice</code> every 6 hours to inventory this machine, map private LAN devices &amp; mDNS services (<code>nmap</code> + <code>avahi</code>), index local/NAS folders, and catalog household people, pets/animals, and reference notes into encrypted <code>skye-vault</code>—deduplicated so it only logs real changes.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Tiered Agent Guardrails (<code>hermes-exec-root</code>) &amp; <code>skye-vault</code></div>
+        <div class="help"><strong>How it helps:</strong> System changes executed by AI agents automatically take a Snapper pre-snapshot and log to an audit trail, destructive disk/auth commands are hard-blocked without explicit confirmation, and local PostgreSQL + <code>pgvector</code> + <code>pgcrypto</code> keeps all memory encrypted on disk.</div>
+      <div class="card">
+        <div class="feat">7 Pre-Packed OS Skills, <code>skynetos-tools</code> Plugin &amp; Aggressive Self-Improvement Loop</div>
+        <div class="help"><strong>How it helps:</strong> Ships 7 modular skills in <code>~/.agents/skills/</code> (symlinked to <code>~/.hermes/skills/</code>) covering admin, gaming, desktop, vault/inventory, voice/vision, thermals, and packages, plus the native <code>skynetos-tools</code> Hermes plugin for safe, vault-audited OS control, paired with an idle-gated aggressive self-evolution loop (5-min micro-consolidation, 1-hr skill refinement on <code>@hermes</code>) that turns every fix and discovery into permanent skills and vault knowledge, plus <code>skynet-self-patch</code> so Hermes can safely repair its own skills, plugin, or <code>skynet-*</code> scripts with automatic backups, syntax validation, instant rollback, and resume.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Unified Multi-Agent Hub (<code>skynet-agent</code> &amp; <code>skynet-bootstrap-ai</code>)</div>
+        <div class="help"><strong>How it helps:</strong> Gives one-keystroke access (<code>Mod+A</code>) to Hermes Agent, local Ollama, OpenCode, Claude Code, Gemini CLI, and Codex CLI—all grounded in <code>/etc/skynetos/AGENTS.md</code> and live hardware telemetry from <code>skynet-manifest-sync</code>.</div>
+      <div class="card">
+        <div class="feat">Turnkey Voice, Vision &amp; AI Utilities (<code>skynet-ai-status</code>, <code>ask</code>, <code>Mod+Shift+G</code>, <code>Mod+Alt+N</code>)</div>
+        <div class="help"><strong>How it helps:</strong> Ships managed <code>kokoro-tts.service</code>, auto-downloaded Whisper STT, VRAM-aware Ollama model pulls, seeded <code>MEMORY.md</code>/<code>USER.md</code>, instant selection analysis (<code>Mod+Shift+G</code>), voice-to-vault notes (<code>Mod+Alt+N</code>), offline note indexing (<code>skye-vault-index</code>), Luciole right-click AI actions, local-first docs lookup, phone gateway wizard, and post-update <code>skynet-doctor</code> verification.</div>
+      </div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>5. Self-Healing Diagnostics, Security &amp; Recovery</h2>
+      <span class="sec-tag">Resilient by Default</span>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="feat">Boot Watchdog &amp; Crash-to-AI Diagnostics</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynet-boot-watchdog</code> stays silent on healthy boots and alerts calmly only if a systemd unit fails; <code>skynet-crash-watch</code> and <code>skynet-diagnose-crash</code> capture crashes and hand traces straight to your local AI agent.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Btrfs + Snapper + Limine Bootable Snapshots</div>
+        <div class="help"><strong>How it helps:</strong> Uses <code>@</code>, <code>@home</code>, <code>@log</code>, <code>@pkg</code>, and <code>@snapshots</code> subvolumes with <code>zstd:1</code> compression, monthly light balance, scrub, and fstrim timers—every update creates a bootable snapshot directly in the Limine boot menu.</div>
+      </div>
+      <div class="card">
+        <div class="feat">TPM2 Auto-Unlock, Secondary NVMe &amp; Windows Dual-Boot</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynet-tpm-unlock</code> binds LUKS2 encryption to your TPM2 chip, post-install auto-mounts secondary internal NVMe drives safely, and Windows EFI (<code>bootmgfw.efi</code>) is auto-detected and added to Limine.</div>
+      </div>
+      <div class="card">
+        <div class="feat">CAKE + BBR Networking, Unraid SMB &amp; LAN Firewall</div>
+        <div class="help"><strong>How it helps:</strong> CAKE Qdisc + BBR + 16 MB socket buffers eliminate bufferbloat and saturate 2.5GbE LAN links, <code>/mnt/Share</code> automounts your NAS on demand, UFW locks down incoming traffic to LAN-only services, and <code>skynet-update-hosts</code> refreshes ad/tracker blocking weekly.</div>
+      <div class="card">
+        <div class="feat"><code>iwd</code> Wi-Fi, Zero Powersave Jitter, DoT, Tailscale &amp; Ad-Blocking Hosts</div>
+        <div class="help"><strong>How it helps:</strong> Switches NetworkManager to <code>iwd</code> with Wi-Fi powersave disabled, enables DNS-over-TLS (<code>10-skynetos-dot.conf</code>), configures Tailscale coexistence, hardens SSH, and runs <code>skynet-update-hosts.timer</code> for system-wide tracker blocking.</div>
+      </div>
+      </div>
+      <div class="card">
+        <div class="feat">Dark Kitty TUI Installer, Rescue Mode &amp; Thermal Guard</div>
+        <div class="help"><strong>How it helps:</strong> Fast offline <code>gum</code> TUI installer inside fullscreen dark Kitty (optional LUKS2), a dedicated live USB <strong>Rescue Environment</strong> boot entry (<code>skynet-rescue</code>), and Ryzen/Radeon-tuned thermal alerts (96°C CPU / 105°C GPU junction with 5-minute cooldown).</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>6. Unified Software &amp; Maintenance Ecosystem</h2>
+      <span class="sec-tag">All 4 Sources Ready</span>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="feat"><code>pacman</code> + <code>paru</code> + <code>shelly</code> Side by Side</div>
+        <div class="help"><strong>How it helps:</strong> CachyOS <code>x86-64-v3</code> + pre-seeded GeoIP Arch mirrors (20 parallel downloads + <code>cachyos-rate-mirrors</code>), AUR via <code>paru</code> or Shelly, Flatpak via Flathub + <code>shelly-flatpak-backend</code> + Flatseal, and AppImages via Shelly + Gear Lever.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Always-On Shelly Tray, <code>skynet-update</code> &amp; <code>skynet-clean</code></div>
+        <div class="help"><strong>How it helps:</strong> <code>shelly-notifications</code> runs silently with a monochrome symbolic tray icon for update alerts; <code>skynet-update</code> snapshots Btrfs, updates pacman + AUR + Flatpak, syncs Limine snapshots, and checks Secure Boot signatures; <code>skynet-clean</code> reclaims cache/journal space safely.</div>
+      <div class="card">
+        <div class="feat">System Doctor (<code>skynet-doctor</code>), Boot Menu (<code>skynet-reboot</code>) &amp; NAS Wizard</div>
+        <div class="help"><strong>How it helps:</strong> <code>skynet-doctor --fix</code> audits and repairs Umbriel, Limine, Snapper, cooling, and vault health in 2 seconds; <code>skynet-reboot</code> jumps directly to UEFI, Windows, or EAC; and <code>skynet-mount-nas</code> builds hang-free on-demand SMB automounts.</div>
+      </div>
+      <div class="card">
+        <div class="feat">Snip-to-Satty, Clipboard History, Mic Mute, Color Picker &amp; LocalSend</div>
+        <div class="help"><strong>How it helps:</strong> Adds instant screenshot annotation (<code>Print</code>/<code>Mod+Shift+S</code>), fuzzy clipboard history (<code>Mod+Alt+V</code>), global mic mute (<code>Mod+Shift+M</code>), hex color picker (<code>Mod+Shift+P</code>), <code>pavucontrol</code>/<code>pwvucontrol</code>, and encrypted LAN drops via LocalSend.</div>
+      </div>
+      <div class="card">
+        <div class="feat"><code>thefuck</code> Auto-Correct, <code>yazi</code> File Manager &amp; Long-Command Alerts</div>
+        <div class="help"><strong>How it helps:</strong> Type <code>fuck</code> in Fish to fix and re-run any mistyped or permission-denied command, browse files with Kitty image previews via <code>y</code> (<code>yazi</code>), and get automatic desktop notifications when any terminal command runs longer than 15 seconds.</div>
+      <div class="card">
+        <div class="feat"><code>protontricks --gui</code>, Game Save Backups (Ludusavi) &amp; Control Hub</div>
+        <div class="help"><strong>How it helps:</strong> Ships <code>protontricks</code> with <code>yad</code> + <code>zenity</code> for one-click Wine/Proton DLL tweaking, installs <strong>Ludusavi</strong> for automated Steam/Heroic/Proton save backups, and puts System Doctor, NAS Mount, Power/Boot Menu, Protontricks, LocalSend, and Ludusavi directly inside the <code>skynetos-hello</code> Control Center.</div>
+      </div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>Quick Hotkey Reference</h2>
+      <span class="sec-tag">Umbriel Keybinds</span>
+    </div>
+    <div class="kbd-bar">
+      <div class="kbd-item"><kbd>Mod + F1</kbd> / <kbd>Mod + /</kbd> Keybind Cheat Sheet</div>
+      <div class="kbd-item"><kbd>Mod + `</kbd> Quake Dropdown Terminal</div>
+      <div class="kbd-item"><kbd>Mod + E</kbd> File Manager (Luciole)</div>
+      <div class="kbd-item"><kbd>Mod + Shift + C</kbd> Noctalia Control Center</div>
+      <div class="kbd-item"><kbd>Mod + F12</kbd> Toggle Battle Mode</div>
+      <div class="kbd-item"><kbd>Mod + A</kbd> Skynet AI Agent Hub</div>
+      <div class="kbd-item"><kbd>Mod + V</kbd> Push-to-Talk Dictation</div>
+      <div class="kbd-item"><kbd>Mod + Shift + V</kbd> Continuous Voice-to-AI</div>
+      <div class="kbd-item"><kbd>Mod + Shift + A</kbd> Screen Vision AI</div>
+      <div class="kbd-item"><kbd>Mod + Shift + W</kbd> Wallhaven Wallpapers</div>
+      <div class="kbd-item"><kbd>Mod + Shift + Esc</kbd> btop System Monitor</div>
+    </div>
+  </section>
+
+  <footer>
+    <span>SkynetOS 1.0.0 — Local Documentation (<code>/usr/local/share/skynetos/release-notes.html</code>)</span>
+    <span>Control Center: <code>skynetos-hello</code></span>
+  </footer>
+</div>
+</body>
+</html>

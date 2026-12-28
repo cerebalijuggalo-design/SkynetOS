@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "================================================================"
+echo "  SkynetOS — One-Time Boot to EAC Kernel (systemd-boot)"
+echo "================================================================"
+echo ""
+
+if [[ -d /run/archiso ]]; then
+  echo "Notice: EAC systemd-boot requires an installed SkynetOS system with Secure Boot."
+  read -rp "Press Enter to close..." _
+  exit 0
+fi
+
+if ! command -v eac-setup >/dev/null 2>&1; then
+  echo "ERROR: 'eac-setup' not found. Ensure 'cachyos-settings' is installed." >&2
+  read -rp "Press Enter to close..." _
+  exit 1
+fi
+
+# Check whether the CachyOS EAC UEFI boot entry exists yet
+if ! efibootmgr 2>/dev/null | grep -qi "CachyOS EAC"; then
+  echo "The signed 'CachyOS EAC' systemd-boot UEFI entry is not configured yet."
+  echo ""
+  read -rp "Would you like to run the EAC & Secure Boot Setup wizard now? [Y/n] " setup_ans
+  if [[ "${setup_ans,,}" != "n" && "${setup_ans,,}" != "no" ]]; then
+    exec /usr/local/bin/skynet-eac-setup
+  fi
+  exit 0
+fi
+
+echo "This will set UEFI BootNext to the signed CachyOS EAC systemd-boot entry"
+echo "and reboot into linux-cachyos-eac with Secure Boot active."
+echo "Your next normal reboot will automatically return to graphical Limine."
+echo ""
+read -rp "Reboot into EAC kernel now? [Y/n] " ans
+if [[ "${ans,,}" == "n" || "${ans,,}" == "no" ]]; then
+  echo "Cancelled."
+  exit 0
+fi
+
+sudo eac-setup boot
+
+# If eac-setup boot set BootNext without rebooting immediately, trigger reboot now
+echo "==> BootNext configured. Rebooting into CachyOS EAC (systemd-boot)..."
+systemctl reboot

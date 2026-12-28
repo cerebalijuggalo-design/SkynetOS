@@ -1,0 +1,3 @@
+name: skynetos-tools
+version: 1.0.0
+description: Native SkynetOS OS-tool bindings for Hermes Agent (skye-vault, skye-inventory, system health, crash diagnostics, and safe desktop/gaming actions).

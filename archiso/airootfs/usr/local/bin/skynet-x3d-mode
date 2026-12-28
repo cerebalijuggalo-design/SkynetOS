@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Ryzen X3D V-Cache Mode Switcher (cache | frequency)
+MODE="${1:-cache}"
+if [[ "${MODE}" != "cache" && "${MODE}" != "frequency" ]]; then
+  echo "Usage: skynet-x3d-mode [cache|frequency]" >&2
+  exit 1
+fi
+
+FOUND=0
+for node in /sys/bus/platform/drivers/amd_x3d_vcache/*/amd_x3d_mode; do
+  if [[ -e "${node}" ]]; then
+    echo "${MODE}" | sudo tee "${node}" >/dev/null
+    FOUND=1
+  fi
+done
+
+if [[ "${FOUND}" -eq 1 ]]; then
+  echo "==> Ryzen X3D V-Cache mode set to: ${MODE}"
+  command -v noctalia >/dev/null 2>&1 && noctalia msg notification-show "Skynet Ryzen X3D" "Switched CCD preference to: ${MODE^^}" >/dev/null 2>&1 || true
+else
+  echo "No dual-CCD Ryzen X3D sysfs interface detected on this CPU (no action needed)."
+fi

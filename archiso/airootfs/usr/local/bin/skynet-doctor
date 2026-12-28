@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+FIX_MODE=0
+[[ "${1:-}" == "--fix" ]] && FIX_MODE=1
+
+PASS=0
+WARN=0
+FAIL=0
+
+ok()   { echo -e "\033[1;32m[PASS]\033[0m $*"; PASS=$((PASS+1)); }
+warn() { echo -e "\033[1;33m[WARN]\033[0m $*"; WARN=$((WARN+1)); }
+fail() { echo -e "\033[1;31m[FAIL]\033[0m $*"; FAIL=$((FAIL+1)); }
+
+echo "================================================================"
+echo "  SkynetOS 1.0.0 — System Doctor ($(date '+%Y-%m-%d %H:%M'))"
+echo "================================================================"
+
+# 1. Umbriel config validation
+UMBRIEL_CFG="${HOME}/.config/umbriel/config.toml"
+if [[ -f "${UMBRIEL_CFG}" ]]; then
+  if grep -q '^\[\[window_rules\]\]' "${UMBRIEL_CFG}"; then
+    if [[ "${FIX_MODE}" -eq 1 ]]; then
+      sed -i 's/^\[\[window_rules\]\]/[[window_rule]]/; s/^app_id = "\(.*\)"/match.app_id = "^\1$"/; s/^floating = true/default_floating = true/' "${UMBRIEL_CFG}"
+      ok "Umbriel config: auto-fixed [[window_rules]] -> [[window_rule]]"
+    else
+      fail "Umbriel config uses deprecated [[window_rules]] (run: skynet-doctor --fix)"
+    fi
+  elif command -v umbriel >/dev/null 2>&1; then
+    if umbriel config validate >/dev/null 2>&1; then
+      ok "Umbriel config validates cleanly"
+    else
+      fail "Umbriel config has validation errors (run: umbriel config validate)"
+    fi
+  else
+    if grep -qE '^default_size[[:space:]]*=' "${UMBRIEL_CFG}"; then
+      if [[ "${FIX_MODE}" -eq 1 ]]; then
+        sed -i 's/^default_size[[:space:]]*=.*/default_floating_size = { width = 0.55, height = 0.75 }/' "${UMBRIEL_CFG}"
+        ok "Umbriel config: migrated default_size -> default_floating_size"
+      else
+        fail "Umbriel config uses deprecated default_size key (run: skynet-doctor --fix)"
+      fi
+    else
+      ok "Umbriel config syntax looks clean"
+    fi
+  fi
+fi
+
+# 2. Limine & Snapper invariants
+if [[ -f /boot/limine.conf ]]; then
+  if grep -q 'rootflags=subvol=@\b' /boot/limine.conf; then
+    if [[ "${FIX_MODE}" -eq 1 ]]; then
+      sudo sed -i 's/rootflags=subvol=@/rootflags=subvol=\/@/g' /boot/limine.conf /etc/default/limine 2>/dev/null || true
+      ok "Limine cmdline: fixed rootflags=subvol=@ -> rootflags=subvol=/@"
+    else
+      fail "Limine cmdline missing leading slash in rootflags=subvol=/@ (run: skynet-doctor --fix)"
+    fi
+  else
+    ok "Limine cmdline rootflags=subvol=/@ verified"
+  fi
+  if grep -qE '^[[:space:]]*//' /boot/limine.conf; then
+    ok "Limine OS entry has nested //kernel sub-entries"
+  else
+    fail "Limine /boot/limine.conf has no //kernel sub-entry (run: sudo limine-update && sudo limine-snapper-sync)"
+  fi
+  if grep -qiE 'linux-cachyos-eac|cachyos-eac' /boot/limine.conf; then
+    if [[ "${FIX_MODE}" -eq 1 ]]; then
+      sudo /usr/local/bin/skynet-hide-eac-limine 2>/dev/null || true
+      ok "Limine: hid linux-cachyos-eac from /boot/limine.conf"
+    else
+      fail "Limine /boot/limine.conf contains linux-cachyos-eac entry (run: skynet-doctor --fix)"
+    fi
+  else
+    ok "Limine /boot/limine.conf keeps linux-cachyos-eac hidden"
+  fi
+  if grep -qE '^[[:space:]]*//Snapshots\b' /boot/limine.conf; then
+    ok "Limine //Snapshots anchor present"
+  else
+    if [[ "${FIX_MODE}" -eq 1 ]]; then
+      printf '\n    //Snapshots\n' | sudo tee -a /boot/limine.conf >/dev/null && sudo limine-snapper-sync 2>/dev/null || true
+      ok "Limine //Snapshots anchor added and synced"
+    else
+      fail "Limine /boot/limine.conf missing //Snapshots anchor (run: skynet-doctor --fix)"
+    fi
+  fi
+  if [[ -f /usr/lib/initcpio/install/btrfs-overlayfs ]]; then
+    if grep -q 'btrfs-overlayfs' /etc/mkinitcpio.conf 2>/dev/null; then
+      ok "mkinitcpio btrfs-overlayfs hook enabled (bootable snapshots ready)"
+    else
+      if [[ "${FIX_MODE}" -eq 1 ]]; then
+        sudo sed -i 's/\bfilesystems\b/filesystems btrfs-overlayfs/' /etc/mkinitcpio.conf && sudo limine-update 2>/dev/null || true
+        ok "Added btrfs-overlayfs hook to /etc/mkinitcpio.conf and ran limine-update"
+      else
+        fail "mkinitcpio missing btrfs-overlayfs hook (run: skynet-doctor --fix)"
+      fi
+    fi
+  fi
+else
+  warn "/boot/limine.conf not present (live ISO or alternate bootloader)"
+fi
+
+# 3. Snapper root config
+if [[ -f /etc/snapper/configs/root ]]; then
+  ok "Snapper root config present (/etc/snapper/configs/root)"
+else
+  fail "Missing Snapper root config (/etc/snapper/configs/root)"
+fi
+
+# 4. Pacman mirrorlist
+if grep -qE '^Server[[:space:]]*=' /etc/pacman.d/mirrorlist 2>/dev/null; then
+  ok "Pacman mirrorlist has active Server entries"
+else
+  fail "Pacman mirrorlist has no uncommented Server entries"
+fi
+
+# 5. Hardware cooling boundary (LACT for AMD GPU, CoolerControl for CPU/case)
+for svc in lactd coolercontrold; do
+  if systemctl is-enabled "${svc}.service" >/dev/null 2>&1; then
+    if systemctl is-active --quiet "${svc}.service"; then
+      ok "${svc}.service active"
+    else
+      warn "${svc}.service enabled but not active"
+    fi
+  fi
+done
+
+# 6. Failed systemd units
+FAILED_UNITS="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+if [[ -z "${FAILED_UNITS}" ]]; then
+  ok "Zero failed systemd units"
+else
+  fail "Failed systemd units: ${FAILED_UNITS}"
+fi
+
+# 7. Skye Vault & Autonomous Inventory timer
+if command -v skye-vault >/dev/null 2>&1; then
+  ok "skye-vault CLI installed"
+fi
+if systemctl is-enabled skye-inventory.timer >/dev/null 2>&1; then
+  ok "skye-inventory.timer enabled"
+else
+  warn "skye-inventory.timer not enabled"
+fi
+
+echo "----------------------------------------------------------------"
+echo "Summary: ${PASS} passed, ${WARN} warnings, ${FAIL} failures"
+[[ "${FAIL}" -eq 0 ]]

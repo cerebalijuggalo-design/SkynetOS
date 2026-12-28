@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MANIFEST="/etc/os-manifest.toml"
+HERMES_DIR="${HOME}/.hermes"
+
+if [[ ! -f "${MANIFEST}" ]]; then
+  echo "Manifest not found at ${MANIFEST}" >&2
+  exit 1
+fi
+
+mkdir -p "${HERMES_DIR}"
+cp -f "${MANIFEST}" "${HERMES_DIR}/os-manifest.toml"
+echo "Synced ${MANIFEST} -> ${HERMES_DIR}/os-manifest.toml"

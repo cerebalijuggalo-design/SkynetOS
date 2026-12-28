@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# SkynetOS Controller Battery & Connection Watcher (Xbox, DualSense, DualShock, 8BitDo, Switch)
+declare -A WARNED=()
+declare -A SEEN=()
+
+notify() {
+  if command -v noctalia >/dev/null 2>&1; then
+    noctalia msg notification-show "$1" "$2" >/dev/null 2>&1 || true
+  fi
+}
+
+while true; do
+  for ps in /sys/class/power_supply/*; do
+    [[ -d "${ps}" ]] || continue
+    name="$(basename "${ps}")"
+    # Match common gamepad power_supply names
+    if [[ ! "${name,,}" =~ (ps-controller|sony_controller|xbox|xpad|8bitdo|nintendo|hid-.*-battery) ]]; then
+      continue
+    fi
+    cap_file="${ps}/capacity"
+    stat_file="${ps}/status"
+    [[ -r "${cap_file}" ]] || continue
+    cap="$(cat "${cap_file}" 2>/dev/null || echo 100)"
+    status="$(cat "${stat_file}" 2>/dev/null || echo Discharging)"
+
+    if [[ -z "${SEEN[${name}]:-}" ]]; then
+      SEEN["${name}"]=1
+      notify "Controller Connected" "${name} (${cap}% battery)"
+    fi
+
+    if [[ "${status}" != "Charging" && "${cap}" -le 20 && -z "${WARNED[${name}]:-}" ]]; then
+      WARNED["${name}"]=1
+      notify "Low Controller Battery" "${name} is at ${cap}% — plug in soon."
+    elif [[ "${cap}" -gt 25 ]]; then
+      unset "WARNED[${name}]" || true
+    fi
+  done
+  sleep 30
+done
