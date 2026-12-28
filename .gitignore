@@ -9,3 +9,4 @@ SHA256SUMS.txt
 # Local AUR build & repo caches
 aur-build/
 local-repo/
+publish-github.sh
